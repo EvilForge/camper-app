@@ -16,6 +16,7 @@ object Protocol {
     val OUTPUTS: UUID = uuid(0x0013)
     val CONFIG: UUID = uuid(0x0014)
     val INFO: UUID = uuid(0x0015)
+    val SOLAR: UUID = uuid(0x0016)
     val NONCE: UUID = uuid(0x0020)
     val COMMAND: UUID = uuid(0x0021)
     val RESULT: UUID = uuid(0x0022)
@@ -58,6 +59,11 @@ object Protocol {
         val setpointF: Int, val warnSetV: Double, val warnClrV: Double,
         val critSetV: Double, val critClrV: Double,
     )
+    /** Victron MPPT as heard by the camper. status: 0 no key, 1 searching, 2 live, 3 key does not match. */
+    data class Solar(
+        val status: Int, val state: Int, val error: Int,
+        val battV: Double?, val currentA: Double?, val pvW: Int?, val yieldWh: Long?, val ageS: Int?,
+    )
     data class Info(val fwMajor: Int, val fwMinor: Int, val uptimeS: Long, val resetReason: Int)
 
     private fun u8(b: ByteArray, i: Int): Int = b[i].toInt() and 0xFF
@@ -85,6 +91,51 @@ object Protocol {
             i16(b, 0), u16(b, 2) / 1000.0, u16(b, 4) / 1000.0,
             u16(b, 6) / 1000.0, u16(b, 8) / 1000.0,
         )
+
+    fun parseSolar(b: ByteArray): Solar? {
+        if (b.size < 15) return null
+        val batt = u16(b, 3)
+        val cur = i16(b, 5)
+        val pv = u16(b, 7)
+        val yieldRaw = u16(b, 9).toLong() or (u16(b, 11).toLong() shl 16)
+        val age = u16(b, 13)
+        return Solar(
+            u8(b, 0), u8(b, 1), u8(b, 2),
+            if (batt == 0xFFFF) null else batt / 1000.0,
+            if (cur == 0x7FFF) null else cur / 10.0,
+            if (pv == 0xFFFF) null else pv,
+            if (yieldRaw == 0xFFFFFFFFL) null else yieldRaw,
+            if (age == 0xFFFF) null else age,
+        )
+    }
+
+    fun chargeStateName(state: Int): String = when (state) {
+        0 -> "Off"
+        1 -> "Low power"
+        2 -> "Fault"
+        3 -> "Bulk"
+        4 -> "Absorption"
+        5 -> "Float"
+        6 -> "Storage"
+        7 -> "Equalize"
+        245 -> "Starting up"
+        247 -> "Auto-equalize"
+        252 -> "External control"
+        0xFF -> "Unknown"
+        else -> "State $state"
+    }
+
+    fun chargerErrorName(code: Int): String = when (code) {
+        0 -> "None"
+        2 -> "Battery voltage too high"
+        17 -> "Charger overheated"
+        18 -> "Charger over-current"
+        26 -> "Terminals overheated"
+        33 -> "Solar voltage too high"
+        34 -> "Solar current too high"
+        0xFF -> "Unknown"
+        else -> "Error $code"
+    }
 
     fun parseInfo(b: ByteArray): Info? =
         if (b.size < 7) null

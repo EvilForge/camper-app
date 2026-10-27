@@ -321,6 +321,8 @@ fun StatusScreen(
         KeyValueRow("Outside", fmt(s.env?.outsideF, "°F"))
     }
 
+    SolarSection(s.solar, s.solarOffered)
+
     Section("Ventilation") {
         val o = s.outputs
         if (o == null) {
@@ -495,6 +497,33 @@ fun SettingsScreen(
 // ----------------------------------------------------------------------
 // Limits editor: cooling setpoint and low-battery thresholds
 // ----------------------------------------------------------------------
+@Composable
+fun SolarSection(sol: Protocol.Solar?, offered: Boolean) {
+    Section("Solar charger (Victron)") {
+        when {
+            !offered -> Text("The phone's saved service list for the camper is out of date (no solar entry). Turn Bluetooth off and on, or clear the Bluetooth app's cache, then reconnect.")
+            sol == null -> Text("No data yet")
+            sol.status == 0 -> Text("No Victron key set. On the controller's USB console: vkey set <32 hex characters from VictronConnect>")
+            sol.status == 1 -> Text("Looking for the charger. Check that Instant readout is on in VictronConnect.")
+            sol.status == 3 -> Text("A Victron device is nearby but the key does not match. Re-copy the key from VictronConnect.")
+            else -> {
+                val age = sol.ageS ?: Int.MAX_VALUE
+                if (age > 120) {
+                    Text("No recent reading from the charger (last heard ${age / 60} min ago).")
+                }
+                KeyValueRow("State", Protocol.chargeStateName(sol.state))
+                if (sol.error != 0 && sol.error != 0xFF) {
+                    KeyValueRow("Error", Protocol.chargerErrorName(sol.error), MaterialTheme.colorScheme.error)
+                }
+                KeyValueRow("Solar power", sol.pvW?.let { "$it W" } ?: "-")
+                KeyValueRow("Charge current", fmt(sol.currentA, "A"))
+                KeyValueRow("Battery (charger)", fmt(sol.battV, "V", 2))
+                KeyValueRow("Yield today", sol.yieldWh?.let { String.format("%.2f kWh", it / 1000.0) } ?: "-")
+            }
+        }
+    }
+}
+
 @Composable
 fun StepperRow(label: String, value: String, enabled: Boolean, onMinus: () -> Unit, onPlus: () -> Unit) {
     Row(

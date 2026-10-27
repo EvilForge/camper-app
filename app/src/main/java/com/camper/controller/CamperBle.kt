@@ -44,6 +44,8 @@ data class CamperState(
     val outputs: Protocol.Outputs? = null,
     val config: Protocol.Config? = null,
     val info: Protocol.Info? = null,
+    val solar: Protocol.Solar? = null,
+    val solarOffered: Boolean = true,   // false when the phone's service list has no solar characteristic
     val lastUpdateMs: Long = 0L,
 )
 
@@ -77,6 +79,7 @@ class CamperBle private constructor(private val ctx: Context) {
         val out: BluetoothGattCharacteristic,
         val cfg: BluetoothGattCharacteristic,
         val info: BluetoothGattCharacteristic,
+        val solar: BluetoothGattCharacteristic?,   // absent on older firmware
         val nonce: BluetoothGattCharacteristic,
         val cmd: BluetoothGattCharacteristic,
         val res: BluetoothGattCharacteristic,
@@ -227,6 +230,9 @@ class CamperBle private constructor(private val ctx: Context) {
                 return
             }
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
+                // Android caches the service list per device and the firmware cannot send a
+                // "services changed" message, so drop the cache to see characteristics added by a firmware update.
+                try { g.javaClass.getMethod("refresh").invoke(g) } catch (_: Exception) { }
                 g.discoverServices()
             } else {
                 Log.i(TAG, "disconnected: status=$status state=$newState")
@@ -244,6 +250,7 @@ class CamperBle private constructor(private val ctx: Context) {
                 return
             }
             chars = found
+            _state.update { it.copy(solarOffered = found.solar != null) }
             sessionJob?.cancel()
             sessionJob = scope.launch { setupSession(g, found) }
         }
@@ -276,6 +283,7 @@ class CamperBle private constructor(private val ctx: Context) {
             ch(Protocol.OUTPUTS) ?: return null,
             ch(Protocol.CONFIG) ?: return null,
             ch(Protocol.INFO) ?: return null,
+            ch(Protocol.SOLAR),
             ch(Protocol.NONCE) ?: return null,
             ch(Protocol.COMMAND) ?: return null,
             ch(Protocol.RESULT) ?: return null,
@@ -308,6 +316,9 @@ class CamperBle private constructor(private val ctx: Context) {
             }
             Protocol.INFO -> Protocol.parseInfo(v)?.let { p ->
                 _state.update { it.copy(info = p, lastUpdateMs = now) }
+            }
+            Protocol.SOLAR -> Protocol.parseSolar(v)?.let { p ->
+                _state.update { it.copy(solar = p, lastUpdateMs = now) }
             }
             Protocol.RESULT -> if (v.size >= 2) resultWaiter?.complete(v[1].toInt() and 0xFF)
         }
@@ -352,14 +363,14 @@ class CamperBle private constructor(private val ctx: Context) {
     }
 
     private suspend fun setupSession(g: BluetoothGatt, ch: Chars) {
-        for (c in listOf(ch.sec, ch.env, ch.pow, ch.out, ch.res)) {
+        for (c in listOfNotNull(ch.sec, ch.env, ch.pow, ch.out, ch.solar, ch.res)) {
             if (!enableNotify(g, c)) {
                 Log.w(TAG, "could not enable notifications on ${c.uuid}")
                 onLinkLost(g)
                 return
             }
         }
-        for (c in listOf(ch.sec, ch.env, ch.pow, ch.out, ch.cfg, ch.info)) {
+        for (c in listOfNotNull(ch.sec, ch.env, ch.pow, ch.out, ch.cfg, ch.info, ch.solar)) {
             val v = readChar(g, c)
             if (v != null) handleValue(c.uuid, v)
         }
