@@ -26,12 +26,13 @@ object Protocol {
     val MODE_NAMES = listOf("Occupied", "Secured", "Sleeping", "Traveling")
     const val MODE_TRAVELING = 3
 
-    // Bit 4 is reserved (it used to be "camera powered").
+    // Bit 4: camera power left on while Secured or Sleeping (clears itself, never latched).
     private val ALARMS = listOf(
         0 to "Side door open",
         1 to "Rear door open",
         2 to "Driver window open",
         3 to "Passenger window open",
+        4 to "Backup camera left on",
         5 to "Battery low",
         6 to "Battery CRITICAL",
         7 to "Panel over-temperature",
@@ -54,6 +55,7 @@ object Protocol {
     data class Outputs(
         val fan: Int, val manualFan: Int, val autoOn: Boolean,
         val panelFan: Boolean, val lightOn: Boolean, val lightPct: Int,
+        val cameraOn: Boolean = false,
     )
     data class Config(
         val setpointF: Int, val warnSetV: Double, val warnClrV: Double,
@@ -83,7 +85,10 @@ object Protocol {
 
     fun parseOutputs(b: ByteArray): Outputs? =
         if (b.size < 6) null
-        else Outputs(u8(b, 0), u8(b, 1), u8(b, 2) != 0, u8(b, 3) != 0, u8(b, 4) != 0, u8(b, 5))
+        else Outputs(
+            u8(b, 0), u8(b, 1), u8(b, 2) != 0, u8(b, 3) != 0, u8(b, 4) != 0, u8(b, 5),
+            b.size >= 7 && u8(b, 6) != 0,   // older firmware sends 6 bytes
+        )
 
     fun parseConfig(b: ByteArray): Config? =
         if (b.size < 10) null
@@ -147,6 +152,7 @@ object Protocol {
     fun cmdLight(on: Boolean, percent: Int) = byteArrayOf(3, if (on) 1 else 0, percent.toByte())
     fun cmdSetpoint(degF: Int) = byteArrayOf(4, (degF and 0xFF).toByte(), ((degF shr 8) and 0xFF).toByte())
     fun cmdAck() = byteArrayOf(6)
+    fun cmdCamera(on: Boolean) = byteArrayOf(7, if (on) 1 else 0)
 
     /** which: 0 = warning, 1 = critical. Thresholds in millivolts. */
     fun cmdVolts(which: Int, setMv: Int, clearMv: Int) = byteArrayOf(

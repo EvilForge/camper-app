@@ -384,6 +384,7 @@ class CamperBle private constructor(private val ctx: Context) {
     suspend fun setFan(step: Int) = send(Protocol.cmdFan(step))
     suspend fun setLight(on: Boolean, percent: Int) = send(Protocol.cmdLight(on, percent))
     suspend fun setSetpoint(degF: Int) = send(Protocol.cmdSetpoint(degF))
+    suspend fun setCamera(on: Boolean) = send(Protocol.cmdCamera(on))
     suspend fun acknowledge() = send(Protocol.cmdAck())
     suspend fun setVoltageLimits(critical: Boolean, setMv: Int, clearMv: Int) =
         send(Protocol.cmdVolts(if (critical) 1 else 0, setMv, clearMv))

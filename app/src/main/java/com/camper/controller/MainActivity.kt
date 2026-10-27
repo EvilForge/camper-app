@@ -392,6 +392,30 @@ fun StatusScreen(
         }
     }
 
+    Section("Backup camera") {
+        val o = s.outputs
+        if (o == null) {
+            Text("No data yet")
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Camera power")
+                Switch(
+                    checked = o.cameraOn,
+                    onCheckedChange = { on -> send { ble.setCamera(on) } },
+                    enabled = connected,
+                )
+            }
+            Text(
+                "Switches off by itself when you change to Secured or Sleeping. " +
+                    "If you turn it on again in those modes you get a reminder.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+
     if (message.isNotEmpty()) {
         Text(message, modifier = Modifier.padding(vertical = 8.dp), fontWeight = FontWeight.Medium)
     }
