@@ -1,0 +1,143 @@
+# Android app design guide
+
+How the app is built and why. Read it before changing behaviour. The user-facing description is in [../README.md](../README.md). The Bluetooth contract is `PROTOCOL.md` in the firmware repo, mirrored in `Protocol.kt`.
+
+## Goals and non-goals
+
+Goals
+- Show the camper's state and control it from a phone, with no network.
+- Alert reliably while travelling: door and window openings, low battery, other problems.
+- Use only platform APIs. No third-party Bluetooth, crypto or UI-state libraries.
+- Keep working across firmware updates: new firmware features appear, old firmware keeps working.
+
+Non-goals
+- Cloud, accounts, analytics, internet access.
+- Firmware updates over the air (USB only).
+- Alerts away from the camper. Bluetooth range is about 10 m.
+- Controlling the camper from Home Assistant (separate system).
+
+## Platform and stack
+
+- Kotlin, Jetpack Compose with Material 3, coroutines and StateFlow.
+- Min SDK 33 (Android 13). This removes the need for old-permission and legacy-API branches.
+- Platform `BluetoothGatt`, `BluetoothLeScanner`, `Mac` (HmacSHA256), `NotificationManager`, foreground service of type `connectedDevice`.
+- Permissions: `BLUETOOTH_SCAN` (`neverForLocation`, so no location permission), `BLUETOOTH_CONNECT`, `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE`.
+- `allowBackup=false` so the key is never copied to a cloud backup.
+
+## Architecture
+
+```
+   MainActivity (Compose UI)  ----------------+
+        | collects                              | calls (setMode, setFan, ...)
+        v                                       v
+   CamperBle (singleton)  <---- started/stopped by ---- CamperService (foreground)
+     - scan, connect, discover                           - status notification
+     - serialized GATT operations                        - alert notifications
+     - parse -> CamperState (StateFlow)                  - link-lost watch
+     - send(): nonce -> HMAC -> write -> result
+        |
+   Protocol.kt  (UUIDs, parsers, command builders, MAC)      Prefs.kt (address, key, enabled)
+```
+
+| File | Responsibility | Must not |
+|---|---|---|
+| `Protocol.kt` | The wire format: UUIDs, data classes, parsers, command builders, `mac()`, `selfTest()`. Pure Kotlin. | Touch Android classes or state. |
+| `CamperBle.kt` | One connection to the camper, operation queue, state flow, commands. | Contain UI or notification code. |
+| `CamperService.kt` | Keeps the link alive, watches state, posts notifications. | Parse bytes or write GATT directly. |
+| `MainActivity.kt` | Screens. Reads `CamperState`, calls `CamperBle` command functions. | Hold connection logic. |
+| `Prefs.kt` | Saved address, key hex, service switch. | Log or expose the key. |
+
+`CamperBle` is a process-wide singleton (`CamperBle.get(context)`) shared by the UI and the service, so there is exactly one GATT connection however many screens or the service are active.
+
+## State model
+
+`CamperState` is an immutable data class: link status, plus nullable parsed values (`security`, `env`, `power`, `outputs`, `config`, `info`, `solar`), `lastUpdateMs`, and `solarOffered` (whether the phone's service list has the solar characteristic).
+
+- Values are nullable so the UI can show "No data yet" before the first read.
+- `Link`: `Stopped`, `NoDevice`, `BluetoothOff`, `Searching`, `Connected`.
+- All updates go through `_state.update { it.copy(...) }` from `handleValue()`, so notifications and reads share one path.
+
+## Bluetooth behaviour
+
+### Connecting
+- The scan runs unfiltered at the radio level and keeps only results that advertise the camper's service UUID or are named "Camper". The chosen device's address is saved.
+- `connectGatt(autoConnect = true)` lets Android reconnect by itself when the camper comes into range. This is why the app survives driving away and back.
+- On connect the app clears Android's cached service list (hidden `refresh()` through reflection, inside try/catch) then discovers services. The firmware cannot signal "services changed", so this keeps phones from missing characteristics added by a firmware update.
+- Characteristics added after the first firmware are **optional** in `buildChars()` (for example solar). Required ones are checked; missing ones set `solarOffered = false` so the UI can explain.
+
+### Serialized GATT operations
+Android allows only one GATT operation at a time. Every read, write and descriptor write goes through `doOp()`, guarded by a `Mutex`, started with a callback that returns whether the operation began, and completed by `suspendCancellableCoroutine` with a timeout. Never call `gatt.readCharacteristic` or similar directly.
+
+### Session setup
+After discovery: enable notifications (security, environment, power, outputs, solar, result), read everything once, then set the link to Connected. Config does not notify, so it is re-read 600 ms after any successful command.
+
+### Sending a command
+`send(body)`: read Nonce, compute `HMAC-SHA256(key, nonce || body)` truncated to 8 bytes, write `body || mac`, wait for a notification on Command Result (sequence, code), map the code to text with `resultText()`. Each attempt uses a fresh nonce. A missing key or a disconnected link returns a clear message instead of trying.
+
+### Why not Bluetooth pairing
+Home Assistant's Bluetooth proxies read the controller without pairing, and pairing could block them. Authentication is at application level (see firmware design guide).
+
+## Alerts
+
+`CamperService.onState()` runs on every state change:
+- Takes `(active or latched) and ALARM_MASK` as "current".
+- `fresh = current and alerted.inv()`: bits not yet notified.
+- A notification is posted for fresh bits. Title is "Camper alarm" if any opening bit is set, else "Camper warning". If none of the fresh bits are active now, the text begins "While you were away".
+- `alerted` keeps only bits still current, so a problem that clears and returns alerts again.
+- Separate watch every 10 s: link down for over 60 s in Traveling mode raises "Lost contact with the camper"; it clears when the link returns.
+- Channels: a low-importance status channel and a high-importance alert channel with vibration.
+- The service returns `START_STICKY` and the app does not start on boot (the user prefers that). It is started from the UI switch.
+
+## UI
+
+- Two tabs, Status and Settings, in one scrolling column each. Cards are the `Section` composable; rows are `KeyValueRow`.
+- Controls (`Switch`, `Slider`, buttons) are disabled unless `Link.Connected`.
+- Sliders keep a local draft state and send on release (`onValueChangeFinished`) to avoid flooding the controller.
+- Command results appear as a short message under the cards.
+- Voltages use two decimals; temperatures one. `fmt()` shows an em dash for null.
+- Colours come from the Material theme (`colorScheme.error` for alarms). Do not hard-code colours for status.
+- The local helper `send { ... }` in screens launches a command and shows the result; the service toggle function is `changeService` (avoid the name `setServiceOn`, which clashes with the generated getter).
+
+## Compatibility rules
+
+- The protocol grows by appending bytes. Parsers check the minimum size and read optional trailing fields only if present (for example the camera byte in Outputs).
+- Unknown alarm bits are ignored by `ALARM_MASK`.
+- New characteristics are optional in `buildChars()`.
+- Never change UUIDs or reorder fields. `Protocol.selfTest()` uses the shared test vector; keep it passing.
+
+## Testing
+
+- Build: `./gradlew assembleDebug` must succeed.
+- `Protocol.selfTest()` (Settings, Run crypto self-test) proves the app's MAC matches the firmware's.
+- Parser and builder changes: check against the byte layouts in `PROTOCOL.md`. These are pure functions and are good candidates for unit tests under `app/src/test`.
+- Manual: connect, change each control, watch the controller's console print "BLE command executed", cause each alarm, walk out of range and back, restart Bluetooth, reinstall.
+- Alerts need a real phone and the camper, or a bench controller.
+
+## Extending the app
+
+### Show a new value from the controller
+1. Firmware adds it (see the firmware design guide) and documents it in `PROTOCOL.md`.
+2. `Protocol.kt`: add a data class or field and a parser. Treat sentinel values (`0x7FFF`, `0xFFFF`) as null.
+3. `CamperBle.kt`: add the field to `CamperState`; add the UUID to `buildChars()` as optional; read and notify it in `setupSession()`; handle it in `handleValue()`.
+4. `MainActivity.kt`: add a card or row.
+
+### Add a command
+1. `Protocol.kt`: builder (`cmdXxx`) with the opcode and arguments.
+2. `CamperBle.kt`: a suspend function that calls `send(Protocol.cmdXxx(...))`.
+3. `MainActivity.kt`: a control that calls it through the screen's `send { }` helper.
+
+### Add a new alarm
+Add the bit and text to `ALARMS` in `Protocol.kt`. Notifications and the alarm list pick it up automatically. Add it to `OPENING_MASK` only if it means "something was opened".
+
+## Decisions worth remembering
+
+| Decision | Reason |
+|---|---|
+| No third-party BLE library | Fewer dependencies; the platform API is enough with a serialized queue. |
+| `autoConnect = true` | Reconnect when the camper returns, without scanning. |
+| Foreground service of type `connectedDevice` | Required for reliable background Bluetooth on current Android. |
+| No start on boot | The user does not use the app often and prefers it manual. |
+| Key in private SharedPreferences, backup off | Simple; the key never leaves the phone. Keystore-backed storage was not needed for this threat model. |
+| Key never sent to the camper | It is entered on the controller over USB. |
+| Reflection `refresh()` | Hidden API, but wrapped in a catch; failure only means a stale cache, which the UI explains. |
+| Optional characteristics | Old firmware keeps working with a new app. |

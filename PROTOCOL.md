@@ -1,0 +1,89 @@
+# Camper BLE protocol (firmware 0.4)
+
+All multi-byte values are little-endian. UUIDs are `7e1c<id>-5b3a-4f7e-9c2d-8a1f6b0d4e21`
+(`<id>` is the 4-hex-digit ID below, so the service is `7e1c0001-5b3a-4f7e-9c2d-8a1f6b0d4e21`).
+The device advertises as **Camper**. Reads and notifications need no authentication; only
+writes to the Command characteristic do.
+
+## Characteristics
+
+| ID | Name | Access | Payload |
+|---|---|---|---|
+| 0010 | Security | read, notify on change | `contacts u8` (bit0 side door, bit1 rear door, bit2 driver window, bit3 passenger window; **1 = open**), `mode u8`, `active u16`, `latched u16` |
+| 0011 | Environment | read, notify every 5 s | `panel temp i16`, `panel humidity i16`, `inside temp i16`, `outside temp i16` (temps in 0.1 degF, humidity in 0.1 %, `0x7FFF` = no reading) |
+| 0012 | Power | read, notify every 5 s | `main mV u16`, `flags u8` (bit0 reserved, bit1 low-V warning, bit2 low-V critical) |
+| 0013 | Outputs | read, notify on change | `fan step u8` (actual, 0-10), `manual step u8`, `auto ventilation u8`, `panel fan u8`, `light on u8`, `light % u8`, `camera on u8` (7th byte; older firmware sends 6) |
+| 0014 | Config | read | `setpoint i16` (degF), `warn set u16`, `warn clear u16`, `critical set u16`, `critical clear u16` (mV) |
+| 0015 | Device info | read | `fw major u8`, `fw minor u8`, `uptime u32` (s, refreshed every 10 s), `reset reason u8` |
+| 0016 | Solar (Victron MPPT) | read, notify (5 s) | `status u8` (0 no key, 1 searching, 2 live, 3 key mismatch), `state u8` (Victron operation mode, 0xFF unknown), `error u8`, `battery mV u16` (0xFFFF unknown), `current 0.1 A i16` (0x7FFF unknown), `PV W u16` (0xFFFF unknown), `yield today Wh u32` (0xFFFFFFFF unknown), `age s u16` (0xFFFF never heard) |
+| 0020 | Nonce | read | 8 random bytes, replaced after every write attempt |
+| 0021 | Command | write (with response) | see below |
+| 0022 | Command result | read, notify | `sequence u8`, `code u8` (sequence increments per attempt) |
+
+**Mode:** 0 Occupied, 1 Secured, 2 Sleeping, 3 Traveling.
+
+**Alarm bits** (`active` and `latched`): bit0 side door, bit1 rear door, bit2 driver window,
+bit3 passenger window, bit4 camera left on (Secured or Sleeping; never latched), bit5 low-V warning, bit6 low-V critical,
+bit7 panel over-temperature, bit8 panel sensor failure.
+
+## Sending a command
+
+1. Read the **Nonce** characteristic (8 bytes).
+2. Build `body = opcode || args`.
+3. `mac = HMAC-SHA256(key, nonce || body)[0:8]`, with the 16-byte key set over USB (`key gen`).
+4. Write `body || mac` to **Command**.
+5. Read or wait for a notification on **Command result**; `code 0` means accepted and queued.
+
+| Opcode | Args | Meaning |
+|---|---|---|
+| 01 | `mode u8` (0-3) | Set mode. Occupied or Sleeping clears door/window latches. |
+| 02 | `step u8` (0-10) | Manual fan step. Automatic ventilation can still raise the actual speed. |
+| 03 | `on u8`, `percent u8` | Light on (percent 1-100) or off (percent ignored). |
+| 04 | `degF i16` (60-160) | Panel ventilation setpoint. |
+| 05 | `which u8` (0 warn, 1 critical), `set mV u16`, `clear mV u16` | Low-voltage thresholds. 8000 <= set < clear <= 15000. |
+| 06 | none | Acknowledge latched alarms that are no longer active. |
+| 07 | `on u8` (0 or 1) | Backup camera power relay. It also switches off on entering Secured or Sleeping. |
+
+Result codes: 0 ok, 1 bad MAC, 2 bad length, 3 unknown opcode, 4 locked out (5 bad MACs in a
+row lock writes for 30 s), 5 no key set, 6 command queue full, 7 argument out of range.
+A nonce is good for exactly one attempt, so a captured command cannot be replayed.
+
+**Test vector** (key `000102030405060708090a0b0c0d0e0f`, nonce `a1b2c3d4e5f60718`,
+set mode Traveling): write `01037c78c3ba3634d76c`.
+
+Note: writes are not rejected with a BLE ATT error; the NimBLE library accepts the write and the
+firmware reports the outcome on **Command result**.
+
+## Key management (USB console)
+
+`key gen` creates and stores a new random key and prints it. `key show` prints it again,
+`key set <32 hex>` installs a known key, `key clear` disables writes.
+
+## BTHome v2 advertisements (for Home Assistant)
+
+Unencrypted, service UUID `0xFCD2`, alternating every 2 s. Home Assistant's BTHome integration
+discovers the device automatically.
+
+| Packet | Objects, in order | Home Assistant entities |
+|---|---|---|
+| Security | packet id, voltage, door x2, problem, tamper, window x2 | `voltage` main battery (V), `door_1` side door, `door_2` rear door, `problem` low voltage / over-temp / sensor failure / camera left on, `tamper` latched door or window alarm, `window_1` driver, `window_2` passenger |
+| Environment | packet id, temperature x3, humidity | `temperature_1` panel, `temperature_2` inside, `temperature_3` outside (degC), `humidity` panel (%) |
+
+Doors and windows are `on` when open. A missing probe is reported as -327.68 degC so the
+positional temperature names never shift; treat that value as "no reading" in HA automations.
+
+## Victron MPPT (Instant Readout)
+
+The controller passively scans for the charger's encrypted advertisement (manufacturer id 0x02E1, readout type 0x01),
+decrypts it with AES-128-CTR (counter block = 16-byte little-endian IV) and publishes it on characteristic 0016.
+Setup: in VictronConnect enable *Instant readout via Bluetooth* on the VE.Direct dongle (firmware 2.41+), copy the
+encryption key (32 hex characters), and on the controller's USB console run `vkey set <hex>`.
+`vkey` alone prints status; `vkey show` / `vkey clear` manage the stored key. The key is never sent over BLE.
+Home Assistant can read the charger directly with its own Victron BLE integration; no change is needed there.
+
+## Backup camera relay
+
+GPIO 5 drives a relay module (`CAMERA_ACTIVE_HIGH` in `config.h` selects the polarity). The state is not saved:
+the camera is off after any reset. Changing to Secured or Sleeping switches it off once; it can be switched on again
+afterwards. While it is on in those two modes, alarm bit 4 ("camera-on") is active. It is a warning only, is never
+latched, and appears in the BTHome `problem` flag.

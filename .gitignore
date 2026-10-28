@@ -1,15 +1,19 @@
+# Gradle / Android Studio
+.gradle/
+build/
+.idea/
 *.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
 local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing material: never commit
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+
+# Built APKs (publish them as releases instead)
+*.apk
+*.aab

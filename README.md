@@ -1,0 +1,145 @@
+# Camper controller: Android app
+
+An Android app for the camper's ESP32 controller (separate firmware repo). It shows doors, windows, power, temperatures and the Victron solar charger; controls mode, ventilation, area light and the backup camera; sets the cooling and low-battery limits; and raises notifications for door and window openings, low battery and other problems while you travel.
+
+It talks to the controller over **Bluetooth Low Energy only**. There is no cloud account, no internet use and no Wi-Fi. Alerts work while the phone is within Bluetooth range of the camper (about 10 m). Away from the camper, only Home Assistant at home can see it.
+
+This file is the user manual. For how the app is built, see [docs/DESIGN.md](docs/DESIGN.md). Rules for AI coding agents are in [AGENTS.md](AGENTS.md). The Bluetooth wire format is defined in the firmware repo's `PROTOCOL.md`.
+
+## Requirements
+
+- Android 13 or newer (API 33).
+- A phone with Bluetooth Low Energy.
+- The camper controller with firmware 0.4 or newer for all features. Older firmware still works, with fewer cards (for example no camera switch).
+- The controller's Bluetooth key (shown by `key show` on the controller's USB console).
+
+## Installing
+
+### From an APK file
+1. Send the APK to the phone (email, cloud drive, a download from your own server, Nearby Share).
+2. Tap the file. When Android asks, allow installs from that app (the browser, Files or Drive app you opened it from).
+3. Tap Install. If Play Protect warns about an unknown app, choose Install anyway.
+
+### Updating
+Install the new APK over the old one. Settings and the key are kept as long as both APKs were signed with the same key (see "Building and signing"). If Android refuses the update, uninstall the old app first and set it up again.
+
+## First run
+
+1. Open the app, then **Settings** and tap **Grant permissions** (Bluetooth and notifications).
+2. Stand near the camper, tap **Find camper**, then **Use** next to the "Camper" entry.
+3. On the controller's USB console type `key show`. Enter the 32 characters under **Camper key** and tap **Save key**. Tap **Run crypto self-test**; it should say "passed".
+4. On the **Status** tab turn on **Stay connected and alert me**.
+5. Set the phone so it does not stop the app (see "Reliable alerts" below).
+
+Everyone who uses the camper installs the app and enters the same key. Share the key privately (a password manager or a direct message). Anyone with the key can send commands.
+
+## Status tab
+
+| Card | What it shows or does |
+|---|---|
+| Connection | Link state (Connected, Looking for the camper, No camper chosen, Bluetooth off), time since last data, and the **Stay connected and alert me** switch. |
+| Alarms | "NOW" for active alarms, "Earlier" for alarms that happened and are still latched. **Acknowledge** clears the ones that are no longer active. |
+| Mode | Occupied, Secured, Sleeping, Traveling. Door and window alarms are armed only in Secured and Traveling. |
+| Doors and windows | Side door, rear door, driver window, passenger window: open or closed. |
+| Power and climate | Battery voltage (red when below a limit), panel temperature and humidity, inside and outside temperature. |
+| Solar charger (Victron) | Charge state, solar watts, charge current, battery voltage and yield today. Shows what to do if the controller has no key yet. |
+| Ventilation | Current fan speed (0 to 10), whether automatic cooling is active, manual speed slider, and the "Cool above" setpoint with minus and plus buttons. |
+| Light | Area light switch and brightness. |
+| Backup camera | Camera power switch. It switches off by itself when you change to Secured or Sleeping. If you turn it on in those modes you get a reminder. |
+
+Controls are disabled when the app is not connected. After a command the app shows whether the controller accepted it ("Done", or the reason it was refused).
+
+## Settings tab
+
+| Section | Purpose |
+|---|---|
+| Find camper | Scan for nearby controllers and choose yours. The app remembers it. |
+| Camper key | Enter and save the 32-character key. Self-test checks the app computes the same authentication code as the controller. |
+| Limits | Cooling setpoint (60 to 160 °F), battery **warning** and **critical** voltages. Each has a trigger level and a higher clear level, adjustable in 0.05 V steps. The trigger cannot go below 10.00 V. |
+| Background alerts | Help and a shortcut to the phone's app settings. |
+| Camper firmware | Version, uptime and last reset reason. |
+
+## Alerts
+
+With **Stay connected and alert me** on, the app runs a foreground service (a small status notification shows the state) and posts a high-priority notification when:
+
+- A door or window opens while the camper is Secured, or open for more than 1 s while Traveling.
+- The battery goes below the warning or critical level.
+- The panel is too hot or its sensor fails.
+- The backup camera is left on in Secured or Sleeping.
+- An alarm happened while you were out of range. These say "While you were away".
+- The Bluetooth link has been lost for over a minute while in Traveling mode.
+
+Each problem notifies once, and again if it clears and returns. The app does not alert about the solar charger.
+
+### Reliable alerts
+
+Android and Samsung try to stop background apps. For dependable alerts:
+- Settings, Apps, Camper, Battery: **Unrestricted**.
+- Turn off **Put unused apps to sleep** (Samsung).
+- Keep Bluetooth on.
+- Open the app once after the phone restarts. It does not start by itself.
+
+## Troubleshooting
+
+| Symptom | What to try |
+|---|---|
+| "No camper chosen yet" | Settings, Find camper, Use. |
+| Connected but commands say "Rejected: the key does not match" | Re-enter the key from `key show`. |
+| "The camper has no key set" | Run `key gen` on the controller's USB console, then enter the key. |
+| "Locked out after repeated bad keys" | Wait 30 seconds, fix the key, retry. |
+| A card is empty or says the saved service list is out of date | Turn Bluetooth off and on, or clear the Bluetooth app's cache (Settings, Apps, show system apps, Bluetooth, Storage, Clear cache), then reconnect. |
+| No alerts when the screen is off | Battery set to Unrestricted; Stay connected switch on; notification permission allowed. |
+| Icon looks wrong after an update | Uninstall and reinstall; the launcher caches icons. |
+| Solar card: "No Victron key set" | On the controller's USB console: `vkey set <32 hex from VictronConnect>`. |
+| Solar card: "Looking for the charger" | Check Instant readout is on in VictronConnect and the dongle is near the controller. |
+
+## Privacy and security
+
+- The key is stored in the app's private storage. Android backup is disabled so it is not copied to a cloud backup.
+- Reading the controller's status needs no key. Sending commands does.
+- The Bluetooth link itself is not encrypted. Anyone in range can read the camper's status. Commands cannot be forged or replayed without the key.
+- The app asks for Bluetooth and notification permissions only. It does not use location, the internet or contacts.
+
+## Building and signing
+
+Requirements: Android Studio (current stable). It bundles the JDK and offers to install the Android SDK version the project targets. Minimum supported Android is 13 (API 33).
+
+```
+./gradlew assembleDebug      # debug APK: app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease    # release APK, needs signing configured
+```
+
+In Android Studio: **Build, Generate Signed App Bundle / APK, APK** and create a keystore the first time.
+
+Signing:
+- Android does not use certificate authorities for APKs. A self-made signing key is correct. A Let's Encrypt (web) key is not suitable.
+- Keep one keystore for the life of the app. Phones only accept an update signed with the same key.
+- **Back up the keystore file and its passwords** (password manager or off-site). **Never commit them.** The `.gitignore` excludes `*.jks` and `keystore.properties`.
+- A debug build is signed with a key tied to your computer. For sharing the app with other phones, use a release build with your own keystore.
+
+If the build complains:
+- *Unresolved reference `kotlinx.coroutines...`*: add `implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")` to `app/build.gradle.kts`.
+- *`Theme.Camper` not found*: use the style name in `res/values/themes.xml` in both `android:theme` lines of the manifest.
+- *Duplicate resources for `ic_launcher`*: delete the template's `.webp` launcher icons in the `mipmap-*dpi` folders and keep the XML in `mipmap-anydpi-v26`.
+
+## App icon
+
+The icon is the Material Design Icons `rv-truck` (Pictogrammers, Apache-2.0), white on teal (`#0E5A6B`), as an adaptive icon with a single-colour layer for themed icons. Files: `res/drawable/ic_camper_background.xml`, `res/drawable/ic_camper_foreground.xml`, and `res/mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml`.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `app/src/main/java/com/camper/controller/Protocol.kt` | Wire format, parsers, command builders, authentication code. |
+| `.../CamperBle.kt` | Bluetooth connection, scanning, reads, notifications, sending commands. |
+| `.../CamperService.kt` | Foreground service, status notification and alerts. |
+| `.../MainActivity.kt` | The screens (Jetpack Compose). |
+| `.../Prefs.kt` | Saved device address, key and service switch. |
+| `app/src/main/AndroidManifest.xml` | Permissions and the service declaration. |
+| `docs/DESIGN.md` | Design guide. |
+| `AGENTS.md`, `CLAUDE.md` | Rules for AI coding agents. |
+
+## Related
+
+- Firmware repo: the ESP32 controller this app talks to, including `PROTOCOL.md` (the Bluetooth contract) and the full hardware manual.
