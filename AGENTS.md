@@ -28,6 +28,7 @@ In some agent sandboxes Gradle and the Android SDK cannot be downloaded. If you 
 8. **Keep the UI thread free.** No blocking calls in composables. Commands run in a coroutine through the screen's `send { }` helper.
 9. **Alerts must not be lost.** Do not change the `alerted` bookkeeping in `CamperService.onState()` without understanding it (see the design guide). A problem notifies once, and again after it clears and returns.
 10. **Permissions stay minimal:** `BLUETOOTH_SCAN` (`neverForLocation`), `BLUETOOTH_CONNECT`, `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE`. Do not add location.
+11. Don’t enable R8 shrinking for release builds.
 
 ## Code conventions
 

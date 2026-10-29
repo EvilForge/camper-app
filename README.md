@@ -104,6 +104,7 @@ Android and Samsung try to stop background apps. For dependable alerts:
 ## Building and signing
 
 Requirements: Android Studio (current stable). It bundles the JDK and offers to install the Android SDK version the project targets. Minimum supported Android is 13 (API 33).
+Don’t enable R8 shrinking for release builds.
 
 ```
 ./gradlew assembleDebug      # debug APK: app/build/outputs/apk/debug/app-debug.apk
