@@ -87,7 +87,8 @@ Android and Samsung try to stop background apps. For dependable alerts:
 | "No camper chosen yet" | Settings, Find camper, Use. |
 | Connected but commands say "Rejected: the key does not match" | Re-enter the key from `key show`. |
 | "The camper has no key set" | Run `key gen` on the controller's USB console, then enter the key. |
-| "Locked out after repeated bad keys" | Wait 30 seconds, fix the key, retry. |
+| "Too many bad keys" | Fix the key (`key show` on the controller), wait 30 seconds and retry. Firmware 0.5+ disconnects the phone instead of locking everyone out; the app reconnects by itself. |
+| "The command expired before it reached the camper" | Try again. If it keeps happening, the link is very slow or something is interfering. |
 | A card is empty or says the saved service list is out of date | Turn Bluetooth off and on, or clear the Bluetooth app's cache (Settings, Apps, show system apps, Bluetooth, Storage, Clear cache), then reconnect. |
 | No alerts when the screen is off | Battery set to Unrestricted; Stay connected switch on; notification permission allowed. |
 | Icon looks wrong after an update | Uninstall and reinstall; the launcher caches icons. |

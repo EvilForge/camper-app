@@ -1,4 +1,4 @@
-# Camper BLE protocol (firmware 0.4)
+# Camper BLE protocol (firmware 0.5)
 
 All multi-byte values are little-endian. UUIDs are `7e1c<id>-5b3a-4f7e-9c2d-8a1f6b0d4e21`
 (`<id>` is the 4-hex-digit ID below, so the service is `7e1c0001-5b3a-4f7e-9c2d-8a1f6b0d4e21`).
@@ -16,9 +16,9 @@ writes to the Command characteristic do.
 | 0014 | Config | read | `setpoint i16` (degF), `warn set u16`, `warn clear u16`, `critical set u16`, `critical clear u16` (mV) |
 | 0015 | Device info | read | `fw major u8`, `fw minor u8`, `uptime u32` (s, refreshed every 10 s), `reset reason u8` |
 | 0016 | Solar (Victron MPPT) | read, notify (5 s) | `status u8` (0 no key, 1 searching, 2 live, 3 key mismatch), `state u8` (Victron operation mode, 0xFF unknown), `error u8`, `battery mV u16` (0xFFFF unknown), `current 0.1 A i16` (0x7FFF unknown), `PV W u16` (0xFFFF unknown), `yield today Wh u32` (0xFFFFFFFF unknown), `age s u16` (0xFFFF never heard) |
-| 0020 | Nonce | read | 8 random bytes, replaced after every write attempt |
+| 0020 | Nonce | read | 8 random bytes. Each read returns a fresh nonce for that connection only; it is good for one write attempt within 30 s |
 | 0021 | Command | write (with response) | see below |
-| 0022 | Command result | read, notify | `sequence u8`, `code u8` (sequence increments per attempt) |
+| 0022 | Command result | read, notify | `sequence u8`, `code u8` (sequence increments per attempt). Since 0.5 a connection only sees the results of its own writes; a read before any write returns `00 ff` |
 
 **Mode:** 0 Occupied, 1 Secured, 2 Sleeping, 3 Traveling.
 
@@ -28,7 +28,7 @@ bit7 panel over-temperature, bit8 panel sensor failure.
 
 ## Sending a command
 
-1. Read the **Nonce** characteristic (8 bytes).
+1. Read the **Nonce** characteristic (8 bytes) on the same connection, right before writing.
 2. Build `body = opcode || args`.
 3. `mac = HMAC-SHA256(key, nonce || body)[0:8]`, with the 16-byte key set over USB (`key gen`).
 4. Write `body || mac` to **Command**.
@@ -44,9 +44,14 @@ bit7 panel over-temperature, bit8 panel sensor failure.
 | 06 | none | Acknowledge latched alarms that are no longer active. |
 | 07 | `on u8` (0 or 1) | Backup camera power relay. It also switches off on entering Secured or Sleeping. |
 
-Result codes: 0 ok, 1 bad MAC, 2 bad length, 3 unknown opcode, 4 locked out (5 bad MACs in a
-row lock writes for 30 s), 5 no key set, 6 command queue full, 7 argument out of range.
-A nonce is good for exactly one attempt, so a captured command cannot be replayed.
+Result codes: 0 ok, 1 bad MAC, 2 bad length, 3 unknown opcode, 4 locked out (the 5th bad MAC
+in a row on one connection; the controller then disconnects that connection), 5 no key set,
+6 command queue full, 7 argument out of range, 8 nonce expired, already used or not read on this
+connection (read it again; firmware 0.5+).
+A nonce is good for exactly one attempt within 30 s, so a captured command cannot be replayed and a
+withheld command soon becomes useless. Nonces and bad-MAC counts are per connection, so another
+client in range cannot invalidate your nonce or lock you out. Before 0.5, 5 bad MACs locked writes
+for everyone for 30 s.
 
 **Test vector** (key `000102030405060708090a0b0c0d0e0f`, nonce `a1b2c3d4e5f60718`,
 set mode Traveling): write `01037c78c3ba3634d76c`.
