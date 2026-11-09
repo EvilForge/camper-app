@@ -236,8 +236,10 @@ fun StatusScreen(
             Link.NoDevice -> "No camper chosen yet: open Settings and tap Find camper"
             Link.BluetoothOff -> "Bluetooth is off"
             Link.Stopped -> "Background connection is off"
+            Link.NeedsJoin -> "Waiting for you to join the controller"
         }
         Text(linkText, fontWeight = FontWeight.Medium)
+        s.issue?.let { Text(it.text(), color = err, style = MaterialTheme.typography.bodySmall) }
         if (s.lastUpdateMs > 0) {
             val age = ((now - s.lastUpdateMs) / 1000).coerceAtLeast(0)
             Text("Last data ${age}s ago", style = MaterialTheme.typography.bodySmall)
@@ -440,6 +442,16 @@ fun SettingsScreen(
     var keyText by remember { mutableStateOf(Prefs.keyHex(ctx) ?: "") }
     var keyMessage by remember { mutableStateOf(if (Prefs.key(ctx) != null) "Key saved" else "No key saved") }
     var testMessage by remember { mutableStateOf("") }
+
+    Section("Join controller") {
+        Text(
+            "Press the join button on the controller, then tap Connect (30 s). " +
+                "Once joined, the phone reconnects by itself without the button.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Button(onClick = { if (btOk) ble.join() else onRequestPerms() }) { Text("Connect") }
+        s.issue?.let { Text(it.text(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    }
 
     Section("Camper device") {
         Text("Chosen: ${address ?: "none"}")

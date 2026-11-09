@@ -132,6 +132,7 @@ class CamperService : Service() {
             Link.BluetoothOff -> "Bluetooth is off"
             Link.Searching -> "Looking for the camper..."
             Link.Stopped -> "Stopped"
+            Link.NeedsJoin -> "Press the join button on the controller, then open the app and tap Connect"
         }
         if (text == lastStatusText) return
         lastStatusText = text

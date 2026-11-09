@@ -33,6 +33,14 @@ Install the new APK over the old one. Settings and the key are kept as long as b
 
 Everyone who uses the camper installs the app and enters the same key. Share the key privately (a password manager or a direct message). Anyone with the key can send commands.
 
+### Joining a controller with a join button (firmware 0.6 and 0.7)
+
+Newer controllers have a physical **join button** and refuse connections unless it was pressed in the last 30 seconds.
+
+- **Firmware 0.6:** the controller accepts connections only for 30 s after the button press. Outside that window it drops every phone at once, even one with the right key. The app shows "The controller refused the connection. Press the join button..." and does not retry by itself. Press the button, then **Settings, Join controller, Connect**.
+- **Firmware 0.7:** pressing the button also lets the phone **bond** (Android may ask "Pair with Camper?"; there is no PIN). After that the phone reconnects at any time with no button press, even after the camper has been in storage. If the app says the controller no longer recognises the phone, choose **Forget Camper** in Android's Bluetooth settings, press the button and join again.
+- Older firmware (0.5 and earlier) needs none of this.
+
 ## Status tab
 
 | Card | What it shows or does |
@@ -91,6 +99,8 @@ Android and Samsung try to stop background apps. For dependable alerts:
 | "The command expired before it reached the camper" | Try again. If it keeps happening, the link is very slow or something is interfering. |
 | A card is empty or says the saved service list is out of date | Turn Bluetooth off and on, or clear the Bluetooth app's cache (Settings, Apps, show system apps, Bluetooth, Storage, Clear cache), then reconnect. |
 | No alerts when the screen is off | Battery set to Unrestricted; Stay connected switch on; notification permission allowed. |
+| "The controller refused the connection" | Firmware 0.6+: press the join button on the controller, then Settings, Join controller, Connect within 30 s. |
+| "The controller no longer recognises this phone" | Forget Camper in Android Bluetooth settings, press the join button, join again. |
 | Icon looks wrong after an update | Uninstall and reinstall; the launcher caches icons. |
 | Solar card: "No Victron key set" | On the controller's USB console: `vkey set <32 hex from VictronConnect>`. |
 | Solar card: "Looking for the charger" | Check Instant readout is on in VictronConnect and the dongle is near the controller. |

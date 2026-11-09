@@ -65,6 +65,13 @@ Non-goals
 - On connect the app clears Android's cached service list (hidden `refresh()` through reflection, inside try/catch) then discovers services. The firmware cannot signal "services changed", so this keeps phones from missing characteristics added by a firmware update.
 - Characteristics added after the first firmware are **optional** in `buildChars()` (for example solar). Required ones are checked; missing ones set `solarOffered = false` so the UI can explain.
 
+### Join button and bonding (firmware 0.6 and 0.7)
+- 0.6 accepts a connection only for 30 s after the controller's button press, otherwise it connects and drops the phone within about a second. 0.7 lets a phone bond (LE Secure Connections, Just Works) during that window; bonded phones may then connect at any time.
+- `onConnectionStateChange`: a disconnect less than 2 s after connecting, before the session is up, is treated as "refused" (`onRefused`). An unbonded phone gets `ConnIssue.WindowClosed`; a bonded one gets one automatic retry, then `ConnIssue.BondLost`. Either way `holdOff` stops automatic retries until the user acts (`join()` or choosing a device). Never retry in a loop: it floods the controller.
+- `setupSession` reads Device Info first (the only read before bonding). If the phone is unbonded and the firmware is 0.7+ (`Protocol.supportsBonding`) or its version cannot be read, it calls `createBond()` and waits for `ACTION_BOND_STATE_CHANGED`. Firmware older than 0.7 is never asked to bond.
+- `connectNow` prefers the bonded Camper from `BluetoothAdapter.bondedDevices` over a saved scan address, because Android resolves the controller's private address for bonded devices. It uses `autoConnect = true` except right after a user action, which connects directly because the join window is short.
+- The removeBond API is hidden; the app tells the user to forget the device in Android settings.
+
 ### Serialized GATT operations
 Android allows only one GATT operation at a time. Every read, write and descriptor write goes through `doOp()`, guarded by a `Mutex`, started with a callback that returns whether the operation began, and completed by `suspendCancellableCoroutine` with a timeout. Never call `gatt.readCharacteristic` or similar directly.
 

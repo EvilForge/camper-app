@@ -14,7 +14,10 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.util.Log
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CompletableDeferred
@@ -34,7 +37,29 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import kotlin.coroutines.resume
 
-enum class Link { Stopped, NoDevice, BluetoothOff, Searching, Connected }
+enum class Link { Stopped, NoDevice, BluetoothOff, Searching, Connected, NeedsJoin }
+
+/** Why the app stopped trying to connect and is waiting for the user. */
+enum class ConnIssue {
+    /** Unbonded phone dropped at once: the controller's join window is closed (firmware 0.6+). */
+    WindowClosed,
+    /** A bonded phone was dropped at once: the controller has probably lost the bond. */
+    BondLost,
+    /** Bonding was attempted and did not complete. */
+    BondFailed,
+    /** Bluetooth permission was denied. */
+    PermissionDenied;
+
+    fun text(): String = when (this) {
+        WindowClosed -> "The controller refused the connection. Press the join button on the controller, " +
+            "then try again within 30 seconds."
+        BondLost -> "The controller no longer recognises this phone. Forget Camper in Android Bluetooth settings, " +
+            "press the join button on the controller, then join again."
+        BondFailed -> "Pairing with the controller did not finish. Press the join button on the controller " +
+            "and try again within 30 seconds."
+        PermissionDenied -> "Bluetooth permission is needed. Grant it in Settings."
+    }
+}
 
 data class CamperState(
     val link: Link = Link.Stopped,
@@ -47,6 +72,7 @@ data class CamperState(
     val solar: Protocol.Solar? = null,
     val solarOffered: Boolean = true,   // false when the phone's service list has no solar characteristic
     val lastUpdateMs: Long = 0L,
+    val issue: ConnIssue? = null,       // set while the app waits for the user (join button, forget, permission)
 )
 
 data class ScanHit(val address: String, val name: String?, val rssi: Int)
@@ -62,6 +88,9 @@ class CamperBle private constructor(private val ctx: Context) {
 
     companion object {
         private const val TAG = "CamperBle"
+        private const val CAMPER_NAME = "Camper"
+        private const val QUICK_DROP_MS = 2000L      // a drop sooner than this after connecting means "refused"
+        private const val BOND_TIMEOUT_MS = 30000L
 
         @Volatile
         private var instance: CamperBle? = null
@@ -108,6 +137,13 @@ class CamperBle private constructor(private val ctx: Context) {
     private var reconnectJob: Job? = null
     private var scanJob: Job? = null
 
+    // Join-button and bonding state (firmware 0.6 gates connections, 0.7 adds bonding).
+    @Volatile private var connectedAtMs = 0L        // when the current attempt reached STATE_CONNECTED
+    @Volatile private var holdOff = false           // true: do not auto-retry until the user acts
+    @Volatile private var directNext = false        // next attempt: autoConnect = false, so it is quick
+    @Volatile private var joinPending = false       // a scan started by join() should pick the first hit
+    private var quickDrops = 0
+
     // One GATT operation at a time: the Android stack drops overlapping requests.
     private val opMutex = Mutex()
     private val cmdMutex = Mutex()
@@ -134,12 +170,41 @@ class CamperBle private constructor(private val ctx: Context) {
     fun selectDevice(address: String) {
         Prefs.setAddress(ctx, address)
         stopScan()
+        holdOff = false
+        quickDrops = 0
+        directNext = true
+        _state.update { it.copy(issue = null) }
         if (running) {
             reconnectJob?.cancel()
             teardown()
             connectNow()
         } else {
             _state.update { it.copy(link = Link.Stopped) }
+        }
+    }
+
+    /**
+     * The user pressed the controller's join button and tapped Connect. If a camper is already
+     * chosen or bonded the app connects to it directly; otherwise it scans and takes the first one found.
+     */
+    fun join() {
+        running = true
+        holdOff = false
+        quickDrops = 0
+        _state.update { it.copy(issue = null) }
+        val bonded = try {
+            adapter?.bondedDevices?.any { it.name == CAMPER_NAME } == true
+        } catch (_: SecurityException) {
+            false
+        }
+        if (bonded || Prefs.address(ctx) != null) {
+            reconnectJob?.cancel()
+            teardown()
+            directNext = true
+            connectNow()
+        } else {
+            joinPending = true
+            startScan()
         }
     }
 
@@ -150,13 +215,26 @@ class CamperBle private constructor(private val ctx: Context) {
         _state.update { it.copy(link = link) }
     }
 
-    private fun connectNow() {
-        if (!running) return
+    /**
+     * The bonded Camper if there is one (Android keeps the identity address stable and resolves the
+     * controller's private addresses for bonded devices), else the address saved from a scan.
+     */
+    private fun resolveDevice(ad: BluetoothAdapter): BluetoothDevice? {
         val address = Prefs.address(ctx)
+        val bonded = ad.bondedDevices
+        bonded.firstOrNull { it.address == address }?.let { return it }
         if (address == null) {
-            setLink(Link.NoDevice)
-            return
+            bonded.singleOrNull { it.name == CAMPER_NAME }?.let {
+                Prefs.setAddress(ctx, it.address)
+                return it
+            }
+            return null
         }
+        return ad.getRemoteDevice(address)
+    }
+
+    private fun connectNow() {
+        if (!running || holdOff) return
         val ad = adapter
         if (ad == null || !ad.isEnabled) {
             setLink(Link.BluetoothOff)
@@ -164,11 +242,22 @@ class CamperBle private constructor(private val ctx: Context) {
             return
         }
         try {
-            val device = ad.getRemoteDevice(address)
+            val device = resolveDevice(ad)
+            if (device == null) {
+                setLink(Link.NoDevice)
+                return
+            }
             setLink(Link.Searching)
             // autoConnect = true: the phone keeps trying in the background and connects
-            // whenever the camper comes into range.
-            gatt = device.connectGatt(ctx, true, callback, BluetoothDevice.TRANSPORT_LE)
+            // whenever the camper comes into range. A user action (join, choosing a device) connects
+            // directly instead, because the controller's join window is only 30 s.
+            val direct = directNext
+            directNext = false
+            gatt = device.connectGatt(ctx, !direct, callback, BluetoothDevice.TRANSPORT_LE)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Bluetooth permission denied", e)
+            holdOff = true
+            _state.update { it.copy(link = Link.BluetoothOff, issue = ConnIssue.PermissionDenied) }
         } catch (e: Exception) {
             Log.w(TAG, "connect failed", e)
             scheduleReconnect(5000)
@@ -219,6 +308,53 @@ class CamperBle private constructor(private val ctx: Context) {
         }
     }
 
+    /**
+     * The controller accepted the connection and dropped it at once, before any data. Firmware 0.6+
+     * does this outside the join window. Do not retry in a loop: wait for the user. A bonded phone
+     * gets one automatic retry first, since a single drop can be a glitch.
+     */
+    private fun onRefused(g: BluetoothGatt) {
+        if (g !== gatt) {
+            g.close()
+            return
+        }
+        val bonded = g.device.bondState == BluetoothDevice.BOND_BONDED
+        quickDrops++
+        if (bonded && quickDrops < 2) {
+            onLinkLost(g)
+            return
+        }
+        holdOff = true
+        teardown()
+        _state.update {
+            it.copy(link = Link.NeedsJoin, issue = if (bonded) ConnIssue.BondLost else ConnIssue.WindowClosed)
+        }
+    }
+
+    /** Bond with the controller (LE Secure Connections, Just Works). Returns true once bonded. */
+    private suspend fun awaitBond(device: BluetoothDevice): Boolean {
+        if (device.bondState == BluetoothDevice.BOND_BONDED) return true
+        val done = CompletableDeferred<Boolean>()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                if (d?.address != device.address) return
+                when (i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)) {
+                    BluetoothDevice.BOND_BONDED -> done.complete(true)
+                    BluetoothDevice.BOND_NONE -> done.complete(false)
+                }
+            }
+        }
+        // Register before createBond so a fast result is not missed.
+        ctx.registerReceiver(receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED), Context.RECEIVER_EXPORTED)
+        try {
+            if (device.bondState == BluetoothDevice.BOND_NONE && !device.createBond()) return false
+            return withTimeoutOrNull(BOND_TIMEOUT_MS) { done.await() } == true
+        } finally {
+            try { ctx.unregisterReceiver(receiver) } catch (_: Exception) { }
+        }
+    }
+
     // ------------------------------------------------------------------
     // GATT callbacks (run on Binder threads)
     // ------------------------------------------------------------------
@@ -233,10 +369,14 @@ class CamperBle private constructor(private val ctx: Context) {
                 // Android caches the service list per device and the firmware cannot send a
                 // "services changed" message, so drop the cache to see characteristics added by a firmware update.
                 try { g.javaClass.getMethod("refresh").invoke(g) } catch (_: Exception) { }
+                connectedAtMs = System.currentTimeMillis()
                 g.discoverServices()
             } else {
                 Log.i(TAG, "disconnected: status=$status state=$newState")
-                onLinkLost(g)
+                val quick = connectedAtMs > 0 && _state.value.link != Link.Connected &&
+                    System.currentTimeMillis() - connectedAtMs < QUICK_DROP_MS
+                connectedAtMs = 0
+                if (quick) onRefused(g) else onLinkLost(g)
             }
         }
 
@@ -363,6 +503,21 @@ class CamperBle private constructor(private val ctx: Context) {
     }
 
     private suspend fun setupSession(g: BluetoothGatt, ch: Chars) {
+        // Firmware 0.7+ bonds with the phone during the join window. The version comes from Device Info,
+        // the only read made before bonding. If it cannot be read while unbonded, assume a bond is needed.
+        val device = g.device
+        val fw = readChar(g, ch.info)?.let { Protocol.parseInfo(it) }
+        fw?.let { p -> _state.update { it.copy(info = p) } }
+        if (device.bondState != BluetoothDevice.BOND_BONDED && (fw == null || Protocol.supportsBonding(fw))) {
+            if (!awaitBond(device)) {
+                if (g !== gatt) return
+                Log.w(TAG, "bonding did not complete")
+                holdOff = true
+                teardown()
+                _state.update { it.copy(link = Link.NeedsJoin, issue = ConnIssue.BondFailed) }
+                return
+            }
+        }
         for (c in listOfNotNull(ch.sec, ch.env, ch.pow, ch.out, ch.solar, ch.res)) {
             if (!enableNotify(g, c)) {
                 Log.w(TAG, "could not enable notifications on ${c.uuid}")
@@ -374,7 +529,10 @@ class CamperBle private constructor(private val ctx: Context) {
             val v = readChar(g, c)
             if (v != null) handleValue(c.uuid, v)
         }
-        if (g === gatt) setLink(Link.Connected)
+        if (g === gatt) {
+            quickDrops = 0
+            _state.update { it.copy(link = Link.Connected, issue = null) }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -440,6 +598,10 @@ class CamperBle private constructor(private val ctx: Context) {
             if (!hasService && name != "Camper") return
             val hit = ScanHit(result.device.address, name, result.rssi)
             _hits.update { list -> list.filter { it.address != hit.address } + hit }
+            if (joinPending) {
+                joinPending = false
+                selectDevice(hit.address)      // also stops the scan
+            }
         }
 
         override fun onScanFailed(errorCode: Int) {

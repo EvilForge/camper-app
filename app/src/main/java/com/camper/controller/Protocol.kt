@@ -168,6 +168,11 @@ object Protocol {
         return m.doFinal(nonce + body).copyOf(8)
     }
 
+    /** First firmware minor version (major 0) that bonds with phones during the join window. */
+    const val BONDING_MIN_MINOR = 7
+
+    fun supportsBonding(i: Info): Boolean = i.fwMajor > 0 || i.fwMinor >= BONDING_MIN_MINOR
+
     fun resultText(code: Int): String = when (code) {
         0 -> "Done"
         1 -> "Rejected: the key does not match the camper's key"
