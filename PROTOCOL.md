@@ -1,9 +1,27 @@
-# Camper BLE protocol (firmware 0.5)
+# Camper BLE protocol (firmware 0.7)
 
 All multi-byte values are little-endian. UUIDs are `7e1c<id>-5b3a-4f7e-9c2d-8a1f6b0d4e21`
 (`<id>` is the 4-hex-digit ID below, so the service is `7e1c0001-5b3a-4f7e-9c2d-8a1f6b0d4e21`).
 The device advertises as **Camper**. Reads and notifications need no authentication; only
 writes to the Command characteristic do.
+
+**Connecting (firmware 0.6+).** The controller accepts a GATT connection only while its join
+window is open: someone presses the physical join button on the device, which opens a 30 s window.
+A connection attempt outside the window is accepted by the radio and dropped immediately by the
+controller (the app sees a disconnect straight after connecting) and never gets a slot. A link made
+inside the window stays up after the window closes. Home Assistant's passive BTHome adverts are
+not affected. Older firmware accepted connections at any time.
+
+**Bonding (firmware 0.7+).** Inside the join window a phone may also *bond* with the controller:
+LE Secure Connections, Just Works, no PIN (the phone starts pairing when it first needs encryption,
+or when the app calls `createBond()`). Outside the window a connection is kept only if the phone
+encrypts with a stored bond within 1.5 s, so a bonded phone reconnects at any time with no button
+press; any other client is dropped at once, as in 0.6. Bonding is switched off outside the window, so
+a pairing attempt then stores nothing. Up to 3 phones can be bonded. `bonds` lists them and
+`bonds clear` forgets them all on the USB console; a phone whose bond was cleared must forget the
+controller in its Bluetooth settings and join again. Device Info (0015) is readable before bonding;
+read it first, because firmware below 0.7 does not bond and a client should not call `createBond()`
+there. Characteristics, payloads, opcodes and the command key are unchanged.
 
 ## Characteristics
 
