@@ -10,7 +10,7 @@ This file is the user manual. For how the app is built, see [docs/DESIGN.md](doc
 
 - Android 13 or newer (API 33).
 - A phone with Bluetooth Low Energy.
-- The camper controller with firmware 0.4 or newer for all features. Older firmware still works, with fewer cards (for example no camera switch).
+- The camper controller with firmware 0.5 or newer for all features and the best security (0.5 stops other phones in range from invalidating your commands or locking you out). Older firmware still works, with fewer cards (for example no camera switch).
 - The controller's Bluetooth key (shown by `key show` on the controller's USB console).
 
 ## Installing

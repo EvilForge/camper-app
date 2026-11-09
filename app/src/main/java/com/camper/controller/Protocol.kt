@@ -174,7 +174,7 @@ object Protocol {
         2 -> "Rejected: bad command length"
         3 -> "Rejected: unknown command"
         // Firmware 0.5+ disconnects after 5 bad keys and the app reconnects; older firmware locks writes for 30 s.
-        4 -> "Too many bad keys: check the key, then try again in 30 seconds"
+        4 -> "Too many bad keys: check the key in Settings, then try again (older firmware: wait 30 seconds)"
         5 -> "The camper has no key set (run 'key gen' on its USB console)"
         6 -> "Camper is busy, try again"
         7 -> "Rejected: value out of range"

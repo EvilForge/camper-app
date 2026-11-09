@@ -414,7 +414,8 @@ class CamperBle private constructor(private val ctx: Context) {
             if (code == null) {
                 // Notification missed: read the result characteristic directly.
                 val v = readChar(g, ch.res)
-                code = if (v != null && v.size >= 2) v[1].toInt() and 0xFF else null
+                // Firmware 0.5+ returns {0, 0xFF} when this connection has no result yet: treat as no answer.
+                code = if (v != null && v.size >= 2 && (v[1].toInt() and 0xFF) != 0xFF) v[1].toInt() and 0xFF else null
             }
             if (code == 0) {
                 // The Config characteristic does not notify, so re-read it once the firmware has applied the change
