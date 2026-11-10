@@ -51,10 +51,10 @@ Non-goals
 
 ## State model
 
-`CamperState` is an immutable data class: link status, plus nullable parsed values (`security`, `env`, `power`, `outputs`, `config`, `info`, `solar`), `lastUpdateMs`, and `solarOffered` (whether the phone's service list has the solar characteristic).
+`CamperState` is an immutable data class: link status, plus nullable parsed values (`security`, `env`, `power`, `outputs`, `config`, `info`, `solar`), `lastUpdateMs`, `solarOffered` (whether the phone's service list has the solar characteristic) and `issue` (a `ConnIssue` while the app waits for the user: `WindowClosed`, `BondLost`, `BondFailed` or `PermissionDenied`; each has the text shown to the user).
 
 - Values are nullable so the UI can show "No data yet" before the first read.
-- `Link`: `Stopped`, `NoDevice`, `BluetoothOff`, `Searching`, `Connected`.
+- `Link`: `Stopped`, `NoDevice`, `BluetoothOff`, `Searching`, `Connected`, `NeedsJoin` (stopped retrying, waiting for the user to press the controller's button).
 - All updates go through `_state.update { it.copy(...) }` from `handleValue()`, so notifications and reads share one path.
 
 ## Bluetooth behaviour
@@ -81,8 +81,10 @@ After discovery: enable notifications (security, environment, power, outputs, so
 ### Sending a command
 `send(body)`: read Nonce, compute `HMAC-SHA256(key, nonce || body)` truncated to 8 bytes, write `body || mac`, wait for a notification on Command Result (sequence, code), map the code to text with `resultText()`. Each attempt uses a fresh nonce. A missing key or a disconnected link returns a clear message instead of trying.
 
-### Why not Bluetooth pairing
-Home Assistant's Bluetooth proxies read the controller without pairing, and pairing could block them. Authentication is at application level (see firmware design guide).
+### Bonding is for the connection gate, not for commands
+Firmware 0.7 uses bonding to decide who may stay connected, so the app pairs (Just Works, no PIN) during the controller's join window. Commands are still authenticated at application level with the shared key (`send()` above), and reads never require encryption, so Home Assistant's Bluetooth proxies keep reading the controller's adverts without pairing. The firmware design guide has the details.
+
+A stale bond is the main failure to expect: if the controller is wiped (5 s button hold or `bonds clear`) the phone keeps its half. Android's Bluetooth list often hides LE-only bonds, so the app tells the user to forget the device in Android settings (it cannot do so itself without the hidden `removeBond` API, which it does not use).
 
 ## Alerts
 
@@ -118,6 +120,7 @@ Home Assistant's Bluetooth proxies read the controller without pairing, and pair
 - `Protocol.selfTest()` (Settings, Run crypto self-test) proves the app's MAC matches the firmware's.
 - Parser and builder changes: check against the byte layouts in `PROTOCOL.md`. These are pure functions and are good candidates for unit tests under `app/src/test`.
 - Manual: connect, change each control, watch the controller's console print "BLE command executed", cause each alarm, walk out of range and back, restart Bluetooth, reinstall.
+- Join and bonding (real phone and controller, firmware 0.7): join with the button; force-stop and reopen the app (it must reconnect with no button); reboot the controller; wipe the bonds (5 s hold) and recover by forgetting Camper on the phone and joining again; try a second phone while the first is connected. Confirm the 0.6 behaviour (no bonding attempt) if you still have that firmware.
 - Alerts need a real phone and the camper, or a bench controller.
 
 ## Extending the app
@@ -148,3 +151,6 @@ Add the bit and text to `ALARMS` in `Protocol.kt`. Notifications and the alarm l
 | Key never sent to the camper | It is entered on the controller over USB. |
 | Reflection `refresh()` | Hidden API, but wrapped in a catch; failure only means a stale cache, which the UI explains. |
 | Optional characteristics | Old firmware keeps working with a new app. |
+| Bond only on firmware 0.7+, read Device Info first | Older firmware cannot bond; the version read works before encryption. |
+| `holdOff` after a refused connection | Retrying in a loop floods the controller and gives the user no signal; the app shows what to do instead. |
+| Direct connect after a user action, `autoConnect` otherwise | The join window is only 30 s; background reconnect is for bonded phones that come back into range. |

@@ -29,6 +29,9 @@ In some agent sandboxes Gradle and the Android SDK cannot be downloaded. If you 
 9. **Alerts must not be lost.** Do not change the `alerted` bookkeeping in `CamperService.onState()` without understanding it (see the design guide). A problem notifies once, and again after it clears and returns.
 10. **Permissions stay minimal:** `BLUETOOTH_SCAN` (`neverForLocation`), `BLUETOOTH_CONNECT`, `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE`. Do not add location.
 11. Don’t enable R8 shrinking for release builds.
+12. **Never retry connections in a loop.** After the controller refuses a connection (a drop within 2 s of connecting), `CamperBle` sets `holdOff` and waits for the user (`join()` or choosing a device). Rapid retries flood the controller. A bonded phone gets exactly one automatic retry first.
+13. **Bonding only for firmware 0.7 or newer** (`Protocol.supportsBonding`). Read Device Info before calling `createBond()`; never bond with older firmware.
+14. **No hidden Bluetooth APIs for pairing.** The app does not call `removeBond`; it tells the user to forget the device in Android settings. `BluetoothGatt.refresh()` via reflection is the one tolerated exception (see below).
 
 ## Code conventions
 
@@ -47,6 +50,8 @@ In some agent sandboxes Gradle and the Android SDK cannot be downloaded. If you 
 | A parser, builder, UUID or alarm text | `Protocol.kt`; check it still matches firmware `PROTOCOL.md`; README if user-visible |
 | A new controller value or command | Firmware repo first (`PROTOCOL.md`, `FW_MINOR`), then `Protocol.kt`, `CamperBle.kt`, `MainActivity.kt` |
 | Alert behaviour | README "Alerts" and `docs/DESIGN.md` "Alerts" |
+| The join, bond or reconnect flow, or any `ConnIssue` text | README "Joining a controller" and "Troubleshooting", `docs/DESIGN.md` "Join button and bonding"; and check the firmware `PROTOCOL.md` still matches |
+| `PROTOCOL.md` in this repo | It must be an exact copy of the firmware repo's file; copy it, do not edit it here |
 | Permissions or the manifest | README "Privacy and security" and "Installing" |
 | The icon | `res/drawable/ic_camper_*.xml`, `res/mipmap-anydpi-v26/ic_launcher*.xml` |
 
@@ -58,13 +63,16 @@ In some agent sandboxes Gradle and the Android SDK cannot be downloaded. If you 
 - Commands are not rejected with a Bluetooth error; the result is read from the Command Result characteristic (sequence, code).
 - The app does not start after a phone reboot. That is the owner's preference.
 - The app does not alert about the Victron solar charger. Status only.
+- A drop less than 2 s after connecting is treated as "refused" (`QUICK_DROP_MS`). The firmware gives an unbonded phone 1.5 s outside its join window, so these two numbers must stay in that order.
+- Device Info is read before bonding on purpose: it is the one read that works before encryption and it tells the app whether the firmware bonds at all.
+- On Android the Bluetooth settings usually hide the Low Energy Camper bond; a stale bond there is the common reason a phone "does nothing" after the controller was wiped.
 - Launcher icons are XML only (no `.webp` in the density folders). Leaving both causes "duplicate resources".
 
 ## Do not
 
 - Do not add Wi-Fi/HTTP/cloud features, account systems or telemetry.
 - Do not store or transmit the key anywhere but private app storage and the one place it is used (`Protocol.mac`).
-- Do not add automatic key transfer over Bluetooth: the link is not encrypted.
+- Do not add automatic key transfer over Bluetooth: the command key is entered by hand, and reads never depend on encryption.
 - Do not rename the package or the application ID once phones have it installed (updates would fail).
 - Do not commit `build/`, `.gradle/`, `local.properties`, APKs or keystores.
 

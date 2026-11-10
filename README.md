@@ -10,7 +10,7 @@ This file is the user manual. For how the app is built, see [docs/DESIGN.md](doc
 
 - Android 13 or newer (API 33).
 - A phone with Bluetooth Low Energy.
-- The camper controller with firmware 0.5 or newer for all features and the best security (0.5 stops other phones in range from invalidating your commands or locking you out). Older firmware still works, with fewer cards (for example no camera switch).
+- The camper controller with firmware **0.7 or newer** for the full experience: a phone joins once with the controller's join button and then reconnects by itself. Firmware 0.6 works but needs the button every time you connect; 0.5 and older accept any phone and work without the button, with fewer features (for example no camera switch on 0.4, weaker security before 0.5).
 - The controller's Bluetooth key (shown by `key show` on the controller's USB console).
 
 ## Installing
@@ -26,8 +26,8 @@ Install the new APK over the old one. Settings and the key are kept as long as b
 ## First run
 
 1. Open the app, then **Settings** and tap **Grant permissions** (Bluetooth and notifications).
-2. Stand near the camper, tap **Find camper**, then **Use** next to the "Camper" entry.
-3. On the controller's USB console type `key show`. Enter the 32 characters under **Camper key** and tap **Save key**. Tap **Run crypto self-test**; it should say "passed".
+2. On the controller's USB console type `key show`. Enter the 32 characters under **Camper key** and tap **Save key**. Tap **Run crypto self-test**; it should say "passed".
+3. Stand near the camper. **Press the join button on the controller** (the LED blinks blue for 30 s), then in the app tap **Join controller, Connect**, and accept Android's "Pair with Camper?" prompt. Alternatively tap **Find camper** and **Use** next to the "Camper" entry, but only while the window is open.
 4. On the **Status** tab turn on **Stay connected and alert me**.
 5. Set the phone so it does not stop the app (see "Reliable alerts" below).
 
@@ -38,14 +38,16 @@ Everyone who uses the camper installs the app and enters the same key. Share the
 Newer controllers have a physical **join button** and refuse connections unless it was pressed in the last 30 seconds.
 
 - **Firmware 0.6:** the controller accepts connections only for 30 s after the button press. Outside that window it drops every phone at once, even one with the right key. The app shows "The controller refused the connection. Press the join button..." and does not retry by itself. Press the button, then **Settings, Join controller, Connect**.
-- **Firmware 0.7:** pressing the button also lets the phone **bond** (Android may ask "Pair with Camper?"; there is no PIN). After that the phone reconnects at any time with no button press, even after the camper has been in storage. If the app says the controller no longer recognises the phone, choose **Forget Camper** in Android's Bluetooth settings, press the button and join again.
+- **Firmware 0.7:** pressing the button also lets the phone **bond** (Android may ask "Pair with Camper?"; there is no PIN). After that the phone reconnects at any time with no button press, even after the camper has been in storage. Up to three phones can be bonded.
+- **Removing phones:** hold the controller's button for 5 s (the LED goes amber, then solid red) or use `bonds clear` on its USB console. That forgets every phone. Each phone must then forget Camper too: if Android shows a message that the controller "needs to be forgotten and reconnected", follow it. Android's Bluetooth list often hides Low Energy devices like this one; if Camper is not listed, an app such as nRF Connect for Mobile can delete the bond (Delete bond information). Then press the button and join again.
+- If the app says the controller no longer recognises the phone, that is the same situation: forget Camper on the phone, press the button and join again.
 - Older firmware (0.5 and earlier) needs none of this.
 
 ## Status tab
 
 | Card | What it shows or does |
 |---|---|
-| Connection | Link state (Connected, Looking for the camper, No camper chosen, Bluetooth off), time since last data, and the **Stay connected and alert me** switch. |
+| Connection | Link state (Connected, Looking for the camper, Waiting for you to join the controller, No camper chosen, Bluetooth off), a red explanation when the controller refused the connection, time since last data, and the **Stay connected and alert me** switch. |
 | Alarms | "NOW" for active alarms, "Earlier" for alarms that happened and are still latched. **Acknowledge** clears the ones that are no longer active. |
 | Mode | Occupied, Secured, Sleeping, Traveling. Door and window alarms are armed only in Secured and Traveling. |
 | Doors and windows | Side door, rear door, driver window, passenger window: open or closed. |
@@ -61,7 +63,8 @@ Controls are disabled when the app is not connected. After a command the app sho
 
 | Section | Purpose |
 |---|---|
-| Find camper | Scan for nearby controllers and choose yours. The app remembers it. |
+| Join controller | After pressing the join button on the controller, tap **Connect** (30 s). Connects and, on firmware 0.7+, pairs with the controller. |
+| Camper device (Find camper) | Scan for nearby controllers and choose yours. The app remembers it. |
 | Camper key | Enter and save the 32-character key. Self-test checks the app computes the same authentication code as the controller. |
 | Limits | Cooling setpoint (60 to 160 °F), battery **warning** and **critical** voltages. Each has a trigger level and a higher clear level, adjustable in 0.05 V steps. The trigger cannot go below 10.00 V. |
 | Background alerts | Help and a shortcut to the phone's app settings. |
@@ -100,7 +103,9 @@ Android and Samsung try to stop background apps. For dependable alerts:
 | A card is empty or says the saved service list is out of date | Turn Bluetooth off and on, or clear the Bluetooth app's cache (Settings, Apps, show system apps, Bluetooth, Storage, Clear cache), then reconnect. |
 | No alerts when the screen is off | Battery set to Unrestricted; Stay connected switch on; notification permission allowed. |
 | "The controller refused the connection" | Firmware 0.6+: press the join button on the controller, then Settings, Join controller, Connect within 30 s. |
-| "The controller no longer recognises this phone" | Forget Camper in Android Bluetooth settings, press the join button, join again. |
+| "The controller no longer recognises this phone" | Forget Camper in Android Bluetooth settings (or with nRF Connect if it is not listed), press the join button, join again. |
+| Status says "Looking for the camper" and nothing happens after Connect | The phone may still hold a pairing the controller has forgotten (after a wipe or `bonds clear`). Forget Camper on the phone as above, then press the button and tap Connect again. |
+| The controller was wiped (5 s hold) and all phones stopped | Expected. Every phone must forget Camper and join again with the button. |
 | Icon looks wrong after an update | Uninstall and reinstall; the launcher caches icons. |
 | Solar card: "No Victron key set" | On the controller's USB console: `vkey set <32 hex from VictronConnect>`. |
 | Solar card: "Looking for the charger" | Check Instant readout is on in VictronConnect and the dongle is near the controller. |
@@ -109,7 +114,7 @@ Android and Samsung try to stop background apps. For dependable alerts:
 
 - The key is stored in the app's private storage. Android backup is disabled so it is not copied to a cloud backup.
 - Reading the controller's status needs no key. Sending commands does.
-- The Bluetooth link itself is not encrypted. Anyone in range can read the camper's status. Commands cannot be forged or replayed without the key.
+- Once bonded, the phone's link to the controller is encrypted, but the controller does not require that for reading status, and its Home Assistant adverts are plain text, so anyone in range can read the camper's status. Commands cannot be forged or replayed without the key. A bond only decides who can stay connected; it is not a command password.
 - The app asks for Bluetooth and notification permissions only. It does not use location, the internet or contacts.
 
 ## Building and signing
@@ -150,7 +155,8 @@ The icon is the Material Design Icons `rv-truck` (Pictogrammers, Apache-2.0), wh
 | `.../Prefs.kt` | Saved device address, key and service switch. |
 | `app/src/main/AndroidManifest.xml` | Permissions and the service declaration. |
 | `docs/DESIGN.md` | Design guide. |
-| `AGENTS.md`, `CLAUDE.md` | Rules for AI coding agents. |
+| `PROTOCOL.md` | Exact copy of the firmware repo's Bluetooth wire format. Copy it from there; do not edit it here. |
+| `AGENTS.md` | Rules for AI coding agents. |
 
 ## Related
 
