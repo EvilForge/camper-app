@@ -1,6 +1,6 @@
 # Android app design guide
 
-How the app is built and why. Read it before changing behaviour. The user-facing description is in [../README.md](../README.md). The Bluetooth contract is `PROTOCOL.md` in the firmware repo, mirrored in `Protocol.kt`.
+How the app is built and why. Read it before changing behaviour. The user-facing description is in [../README.md](../README.md). The Bluetooth contract is `PROTOCOL.md` in the `camper-firmware` repo (`../camper-firmware/PROTOCOL.md`), mirrored in `Protocol.kt`.
 
 ## Goals and non-goals
 
@@ -19,6 +19,7 @@ Non-goals
 ## Platform and stack
 
 - Kotlin, Jetpack Compose with Material 3, coroutines and StateFlow.
+- Toolchain: AGP 9.4.1, Gradle 9.6.0, Kotlin 2.2.10, Compose BOM 2026.02.01, compile and target SDK 37 (see `gradle/libs.versions.toml` and `app/build.gradle.kts`; keep this line current).
 - Min SDK 33 (Android 13). This removes the need for old-permission and legacy-API branches.
 - Platform `BluetoothGatt`, `BluetoothLeScanner`, `Mac` (HmacSHA256), `NotificationManager`, foreground service of type `connectedDevice`.
 - Permissions: `BLUETOOTH_SCAN` (`neverForLocation`, so no location permission), `BLUETOOTH_CONNECT`, `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE`.
@@ -94,6 +95,7 @@ A stale bond is the main failure to expect: if the controller is wiped (5 s butt
 - A notification is posted for fresh bits. Title is "Camper alarm" if any opening bit is set, else "Camper warning". If none of the fresh bits are active now, the text begins "While you were away".
 - `alerted` keeps only bits still current, so a problem that clears and returns alerts again.
 - Separate watch every 10 s: link down for over 60 s in Traveling mode raises "Lost contact with the camper"; it clears when the link returns.
+- Known limit: the link-lost alert fires only in Traveling mode. In Secured a jammed or busy link raises no alert. Closing this needs a firmware-side change as well (see "Threat model and open hardening items" in the `camper-firmware` design guide).
 - Channels: a low-importance status channel and a high-importance alert channel with vibration.
 - The service returns `START_STICKY` and the app does not start on boot (the user prefers that). It is started from the UI switch.
 

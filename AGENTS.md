@@ -1,6 +1,6 @@
 # AGENTS.md: camper Android app
 
-Rules and context for AI coding agents (and humans) working in this repo. Read [docs/DESIGN.md](docs/DESIGN.md) for the architecture. The Bluetooth contract lives in the **firmware repo's `PROTOCOL.md`**; `Protocol.kt` mirrors it.
+Rules and context for AI coding agents (and humans) working in this repo. Read [docs/DESIGN.md](docs/DESIGN.md) for the architecture. The Bluetooth contract lives in the **`camper-firmware` repo's `PROTOCOL.md`**; `Protocol.kt` mirrors it.
 
 ## What this is
 
@@ -62,7 +62,7 @@ In some agent sandboxes Gradle and the Android SDK cannot be downloaded. If you 
 | A new controller value or command | Firmware repo first (`PROTOCOL.md`, `FW_MINOR`), then `Protocol.kt`, `CamperBle.kt`, `MainActivity.kt` |
 | Alert behaviour | README "Alerts" and `docs/DESIGN.md` "Alerts" |
 | The join, bond or reconnect flow, or any `ConnIssue` text | README "Joining a controller" and "Troubleshooting", `docs/DESIGN.md` "Join button and bonding"; and check the firmware `PROTOCOL.md` still matches |
-| `PROTOCOL.md` in this repo | It must be an exact copy of the firmware repo's file; copy it, do not edit it here |
+| `PROTOCOL.md` in this repo | It must be an exact copy of `../camper-firmware/PROTOCOL.md`; copy it, do not edit it here |
 | Permissions or the manifest | README "Privacy and security" and "Installing" |
 | The icon | `res/drawable/ic_camper_*.xml`, `res/mipmap-anydpi-v26/ic_launcher*.xml` |
 

@@ -1,10 +1,10 @@
 # Camper controller: Android app
 
-An Android app for the camper's ESP32 controller (separate firmware repo). It shows doors, windows, power, temperatures and the Victron solar charger; controls mode, ventilation, area light and the backup camera; sets the cooling and low-battery limits; and raises notifications for door and window openings, low battery and other problems while you travel.
+An Android app for the camper's ESP32 controller (the `camper-firmware` repo). It shows doors, windows, power, temperatures and the Victron solar charger; controls mode, ventilation, area light and the backup camera; sets the cooling and low-battery limits; and raises notifications for door and window openings, low battery and other problems while you travel.
 
 It talks to the controller over **Bluetooth Low Energy only**. There is no cloud account, no internet use and no Wi-Fi. Alerts work while the phone is within Bluetooth range of the camper (about 10 m). Away from the camper, only Home Assistant at home can see it.
 
-This file is the user manual. For how the app is built, see [docs/DESIGN.md](docs/DESIGN.md). Rules for AI coding agents are in [AGENTS.md](AGENTS.md). The Bluetooth wire format is defined in the firmware repo's `PROTOCOL.md`.
+This file is the user manual. For how the app is built, see [docs/DESIGN.md](docs/DESIGN.md). Rules for AI coding agents are in [AGENTS.md](AGENTS.md). The Bluetooth wire format is defined in the `camper-firmware` repo's `PROTOCOL.md`.
 
 ## Requirements
 
@@ -120,6 +120,8 @@ Android and Samsung try to stop background apps. For dependable alerts:
 ## Building and signing
 
 Requirements: Android Studio (current stable). It bundles the JDK and offers to install the Android SDK version the project targets. Minimum supported Android is 13 (API 33).
+
+Current toolchain (the Gradle files are the source of truth, `gradle/libs.versions.toml` and `app/build.gradle.kts`): Android Gradle Plugin 9.4.1, Gradle 9.6.0, Kotlin 2.2.10, Compose BOM 2026.02.01, compile and target SDK 37, min SDK 33. Update this line when you upgrade them.
 Don’t enable R8 shrinking for release builds.
 
 ```
@@ -153,9 +155,11 @@ The icon is the Material Design Icons `rv-truck` (Pictogrammers, Apache-2.0), wh
 | `.../CamperService.kt` | Foreground service, status notification and alerts. |
 | `.../MainActivity.kt` | The screens (Jetpack Compose). |
 | `.../Prefs.kt` | Saved device address, key and service switch. |
+| `.../ui/theme/` | Material 3 colours, theme and typography. |
+| `app/src/test/` | JVM unit tests (currently only the template `ExampleUnitTest`; `Protocol.kt` is the place to add real ones). |
 | `app/src/main/AndroidManifest.xml` | Permissions and the service declaration. |
 | `docs/DESIGN.md` | Design guide. |
-| `PROTOCOL.md` | Exact copy of the firmware repo's Bluetooth wire format. Copy it from there; do not edit it here. |
+| `PROTOCOL.md` | Exact copy of `camper-firmware`'s Bluetooth wire format (`../camper-firmware/PROTOCOL.md`). Copy it from there; do not edit it here. |
 | `AGENTS.md` | Rules for AI coding agents. |
 
 ## Related
