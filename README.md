@@ -160,4 +160,4 @@ The icon is the Material Design Icons `rv-truck` (Pictogrammers, Apache-2.0), wh
 
 ## Related
 
-- Firmware repo: the ESP32 controller this app talks to, including `PROTOCOL.md` (the Bluetooth contract) and the full hardware manual.
+- Firmware repo (`camper`, next to this repo): the ESP32 controller this app talks to, including `PROTOCOL.md` (the Bluetooth contract) and the full hardware manual.

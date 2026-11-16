@@ -6,6 +6,17 @@ Rules and context for AI coding agents (and humans) working in this repo. Read [
 
 A native Android app (Kotlin, Jetpack Compose, Material 3, min SDK 33, package `com.camper.controller`) that monitors and controls a camper's ESP32 controller over **Bluetooth Low Energy only**, and raises travel alerts through a foreground service.
 
+## Two-repo project
+
+This is one of two repos that make up the camper project. They are developed together and often opened side by side.
+
+| Repo | Role | Local folder | Remote |
+|---|---|---|---|
+| `camper-controller` (this one) | Android app (Kotlin) | `../camper-controller` | `camper-controller` on your git server |
+| `camper` | ESP32-S3 firmware, **source of truth for `PROTOCOL.md`** | `../camper` | `camper` on your git server |
+
+The repo names are easy to mix up: **this repo is the phone app; the controller firmware is in `camper`.** Protocol changes start in the firmware repo. Then copy its `PROTOCOL.md` over this repo's copy (never edit it here) and update `Protocol.kt`, `CamperBle.kt` and the UI. Each repo has its own git history; commit them separately.
+
 ## Commands
 
 ```
