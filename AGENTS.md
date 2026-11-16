@@ -12,10 +12,10 @@ This is one of two repos that make up the camper project. They are developed tog
 
 | Repo | Role | Local folder | Remote |
 |---|---|---|---|
-| `camper-controller` (this one) | Android app (Kotlin) | `../camper-controller` | `camper-controller` on your git server |
-| `camper` | ESP32-S3 firmware, **source of truth for `PROTOCOL.md`** | `../camper` | `camper` on your git server |
+| `camper-app` (this one) | Android app (Kotlin) | `../camper-app` | `camper-app` on your git server |
+| `camper-firmware` | ESP32-S3 firmware, **source of truth for `PROTOCOL.md`** | `../camper-firmware` | `camper-firmware` on your git server |
 
-The repo names are easy to mix up: **this repo is the phone app; the controller firmware is in `camper`.** Protocol changes start in the firmware repo. Then copy its `PROTOCOL.md` over this repo's copy (never edit it here) and update `Protocol.kt`, `CamperBle.kt` and the UI. Each repo has its own git history; commit them separately.
+Protocol changes start in the firmware repo. Then copy its `PROTOCOL.md` over this repo's copy (never edit it here) and update `Protocol.kt`, `CamperBle.kt` and the UI. Each repo has its own git history; commit them separately.
 
 ## Commands
 
