@@ -39,7 +39,7 @@ Newer controllers have a physical **join button** and refuse connections unless 
 
 - **Firmware 0.6:** the controller accepts connections only for 30 s after the button press. Outside that window it drops every phone at once, even one with the right key. The app shows "The controller refused the connection. Press the join button..." and does not retry by itself. Press the button, then **Settings, Join controller, Connect**.
 - **Firmware 0.7:** pressing the button also lets the phone **bond** (Android may ask "Pair with Camper?"; there is no PIN). After that the phone reconnects at any time with no button press, even after the camper has been in storage. Up to three phones can be bonded.
-- **Removing phones:** hold the controller's button for 5 s (the LED goes amber, then solid red) or use `bonds clear` on its USB console. That forgets every phone. Each phone must then forget Camper too: if Android shows a message that the controller "needs to be forgotten and reconnected", follow it. Android's Bluetooth list often hides Low Energy devices like this one; if Camper is not listed, an app such as nRF Connect for Mobile can delete the bond (Delete bond information). Then press the button and join again.
+- **Removing phones:** hold the controller's button for 5 s (the LED goes amber, then blinks red), let go, and hold it again for 1 s within 15 s (amber, then solid red) or use `bonds clear` on its USB console. That forgets every phone. Each phone must then forget Camper too: if Android shows a message that the controller "needs to be forgotten and reconnected", follow it. Android's Bluetooth list often hides Low Energy devices like this one; if Camper is not listed, an app such as nRF Connect for Mobile can delete the bond (Delete bond information). Then press the button and join again.
 - If the app says the controller no longer recognises the phone, that is the same situation: forget Camper on the phone, press the button and join again.
 - Older firmware (0.5 and earlier) needs none of this.
 
@@ -105,7 +105,7 @@ Android and Samsung try to stop background apps. For dependable alerts:
 | "The controller refused the connection" | Firmware 0.6+: press the join button on the controller, then Settings, Join controller, Connect within 30 s. |
 | "The controller no longer recognises this phone" | Forget Camper in Android Bluetooth settings (or with nRF Connect if it is not listed), press the join button, join again. |
 | Status says "Looking for the camper" and nothing happens after Connect | The phone may still hold a pairing the controller has forgotten (after a wipe or `bonds clear`). Forget Camper on the phone as above, then press the button and tap Connect again. |
-| The controller was wiped (5 s hold) and all phones stopped | Expected. Every phone must forget Camper and join again with the button. |
+| The controller was wiped (button wipe or `bonds clear`) and all phones stopped | Expected. Every phone must forget Camper and join again with the button. |
 | Icon looks wrong after an update | Uninstall and reinstall; the launcher caches icons. |
 | Solar card: "No Victron key set" | On the controller's USB console: `vkey set <32 hex from VictronConnect>`. |
 | Solar card: "Looking for the charger" | Check Instant readout is on in VictronConnect and the dongle is near the controller. |

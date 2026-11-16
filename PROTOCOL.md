@@ -20,8 +20,8 @@ encrypts with a stored bond within 1.5 s, so a bonded phone reconnects at any ti
 press; any other client is dropped within that 1.5 s (a client must treat a drop within about 2 s of
 connecting as "refused"). Bonding is switched off outside the window, so a pairing attempt then stores
 nothing. Up to 3 phones can be bonded. `bonds` lists them and `bonds clear` forgets them all on the USB
-console; holding the join button for 5 s does the same (LED amber after 1 s, solid red for 2 s once
-cleared). A phone whose bond was cleared must forget the controller in its Bluetooth settings and join
+console; holding the join button for 5 s arms the same wipe and a second hold of 1 s within 15 s confirms it
+(LED amber after 1 s, red blinking while armed, solid red for 2 s once cleared). A phone whose bond was cleared must forget the controller in its Bluetooth settings and join
 again. A bonded phone's link is encrypted, but reading state never requires encryption. Device Info (0015) is readable before bonding;
 read it first, because firmware below 0.7 does not bond and a client should not call `createBond()`
 there. Characteristics, payloads, opcodes and the command key are unchanged.

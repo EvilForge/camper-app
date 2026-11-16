@@ -85,7 +85,7 @@ After discovery: enable notifications (security, environment, power, outputs, so
 ### Bonding is for the connection gate, not for commands
 Firmware 0.7 uses bonding to decide who may stay connected, so the app pairs (Just Works, no PIN) during the controller's join window. Commands are still authenticated at application level with the shared key (`send()` above), and reads never require encryption, so Home Assistant's Bluetooth proxies keep reading the controller's adverts without pairing. The firmware design guide has the details.
 
-A stale bond is the main failure to expect: if the controller is wiped (5 s button hold or `bonds clear`) the phone keeps its half. Android's Bluetooth list often hides LE-only bonds, so the app tells the user to forget the device in Android settings (it cannot do so itself without the hidden `removeBond` API, which it does not use).
+A stale bond is the main failure to expect: if the controller is wiped (the two-step button wipe or `bonds clear`) the phone keeps its half. Android's Bluetooth list often hides LE-only bonds, so the app tells the user to forget the device in Android settings (it cannot do so itself without the hidden `removeBond` API, which it does not use).
 
 ## Alerts
 
@@ -122,7 +122,7 @@ A stale bond is the main failure to expect: if the controller is wiped (5 s butt
 - `Protocol.selfTest()` (Settings, Run crypto self-test) proves the app's MAC matches the firmware's.
 - Parser and builder changes: check against the byte layouts in `PROTOCOL.md`. These are pure functions and are good candidates for unit tests under `app/src/test`.
 - Manual: connect, change each control, watch the controller's console print "BLE command executed", cause each alarm, walk out of range and back, restart Bluetooth, reinstall.
-- Join and bonding (real phone and controller, firmware 0.7): join with the button; force-stop and reopen the app (it must reconnect with no button); reboot the controller; wipe the bonds (5 s hold) and recover by forgetting Camper on the phone and joining again; try a second phone while the first is connected. Confirm the 0.6 behaviour (no bonding attempt) if you still have that firmware.
+- Join and bonding (real phone and controller, firmware 0.7): join with the button; force-stop and reopen the app (it must reconnect with no button); reboot the controller; wipe the bonds (hold 5 s, release, hold 1 s) and recover by forgetting Camper on the phone and joining again; try a second phone while the first is connected. Confirm the 0.6 behaviour (no bonding attempt) if you still have that firmware.
 - Alerts need a real phone and the camper, or a bench controller.
 
 ## Extending the app
