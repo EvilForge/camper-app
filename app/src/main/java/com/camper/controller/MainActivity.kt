@@ -525,7 +525,7 @@ fun SettingsScreen(
         Section("Camper firmware") {
             KeyValueRow("Version", "${info.fwMajor}.${info.fwMinor}")
             KeyValueRow("Uptime", "${info.uptimeS / 3600} h ${(info.uptimeS / 60) % 60} min")
-            KeyValueRow("Last reset reason", "${info.resetReason}")
+            KeyValueRow("Last reset reason", Protocol.resetReasonName(info.resetReason))
         }
     }
 }

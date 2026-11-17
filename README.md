@@ -68,7 +68,7 @@ Controls are disabled when the app is not connected. After a command the app sho
 | Camper key | Enter and save the 32-character key. Self-test checks the app computes the same authentication code as the controller. |
 | Limits | Cooling setpoint (60 to 160 °F), battery **warning** and **critical** voltages. Each has a trigger level and a higher clear level, adjustable in 0.05 V steps. The trigger cannot go below 10.00 V. |
 | Background alerts | Help and a shortcut to the phone's app settings. |
-| Camper firmware | Version, uptime and last reset reason. |
+| Camper firmware | Version, uptime and last reset reason as text (for example "Power on" or "Brownout"). |
 
 ## Alerts
 

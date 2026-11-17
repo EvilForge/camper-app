@@ -114,6 +114,27 @@ object Protocol {
         )
     }
 
+    /** Text for the ESP32 reset reason (esp_reset_reason_t); the controller sends the raw code. */
+    fun resetReasonName(code: Int): String = when (code) {
+        0 -> "Unknown"
+        1 -> "Power on"
+        2 -> "External reset"
+        3 -> "Software restart"
+        4 -> "Crash (panic)"
+        5 -> "Interrupt watchdog"
+        6 -> "Task watchdog"
+        7 -> "Other watchdog"
+        8 -> "Woke from deep sleep"
+        9 -> "Brownout (supply voltage dipped)"
+        10 -> "SDIO reset"
+        11 -> "USB reset"
+        12 -> "JTAG reset"
+        13 -> "eFuse error"
+        14 -> "Power glitch"
+        15 -> "CPU lockup"
+        else -> "Unknown ($code)"
+    }
+
     fun chargeStateName(state: Int): String = when (state) {
         0 -> "Off"
         1 -> "Low power"
