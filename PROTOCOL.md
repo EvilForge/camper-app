@@ -95,7 +95,7 @@ discovers the device automatically.
 
 | Packet | Objects, in order | Home Assistant entities |
 |---|---|---|
-| Security | packet id, voltage, door x2, problem, tamper, window x2 | `voltage` main battery (V), `door_1` side door, `door_2` rear door, `problem` low voltage / over-temp / sensor failure / camera left on, `tamper` latched door or window alarm, `window_1` driver, `window_2` passenger |
+| Security | packet id, voltage, door x2, problem, tamper, window x2 | `voltage` controller supply voltage from its own ADC (V; the low-voltage alarms use the MPPT battery voltage instead, firmware 0.10+), `door_1` side door, `door_2` rear door, `problem` low voltage / over-temp / sensor failure / camera left on, `tamper` latched door or window alarm, `window_1` driver, `window_2` passenger |
 | Environment | packet id, temperature x3, humidity | `temperature_1` panel, `temperature_2` inside, `temperature_3` outside (degC), `humidity` panel (%) |
 
 Doors and windows are `on` when open. A missing probe is reported as -327.68 degC so the

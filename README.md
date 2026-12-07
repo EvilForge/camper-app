@@ -51,7 +51,7 @@ Newer controllers have a physical **join button** and refuse connections unless 
 | Alarms | "NOW" for active alarms, "Earlier" for alarms that happened and are still latched. **Acknowledge** clears the ones that are no longer active. |
 | Mode | Occupied, Secured, Sleeping, Traveling. Door and window alarms are armed only in Secured and Traveling. |
 | Doors and windows | Side door, rear door, driver window, passenger window: open or closed. |
-| Power and climate | Battery voltage (red when below a limit), panel temperature and humidity, inside and outside temperature. |
+| Power and climate | Controller supply voltage, panel temperature and humidity, inside and outside temperature. |
 | Battery (SmartShunt) | Firmware 0.8 or newer. State of charge with a bar, current (charging or discharging, with watts), time to go, the shunt's own alarm reason (in red when set), consumed Ah, the shunt's battery voltage and its aux input (battery temperature, starter or midpoint voltage, depending on how the shunt is set up). Says "Looking for the shunt" when the last reading is more than a minute old, and what to do if the controller has no shunt key. Hidden on older firmware. |
 | Solar charger (Victron) | Charge state, solar watts, charge current, battery voltage and yield today. Shows what to do if the controller has no key yet. |
 | Ventilation | Current fan speed (0 to 10), whether automatic cooling is active, manual speed slider, and the "Cool above" setpoint with minus and plus buttons. |
@@ -76,7 +76,7 @@ Controls are disabled when the app is not connected. After a command the app sho
 With **Stay connected and alert me** on, the app runs a foreground service (a small status notification shows the state) and posts a high-priority notification when:
 
 - A door or window opens while the camper is Secured, or open for more than 1 s while Traveling.
-- The battery goes below the warning or critical voltage, or (with a SmartShunt) its charge falls below 40 % or 30 %.
+- The battery goes below the warning or critical voltage (read from the solar charger), or (with a SmartShunt) its charge falls below 40 % or 30 %.
 - The panel is too hot or its sensor fails.
 - The backup camera is left on in Secured or Sleeping.
 - An alarm happened while you were out of range. These say "While you were away".

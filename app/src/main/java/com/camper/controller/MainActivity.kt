@@ -316,9 +316,9 @@ fun StatusScreen(
     }
 
     Section("Power and climate") {
-        val lowFlags = s.power?.flags ?: 0
-        val battColor = if ((lowFlags and 0x06) != 0) err else Color.Unspecified
-        KeyValueRow("Battery", fmt(s.power?.mainV, "V", 2), battColor)
+        // The controller's own supply feed. Low-battery alarms come from the charger's voltage and show under Alarms,
+        // so this row is not coloured by them (on shore power the supply reads below the battery).
+        KeyValueRow("Controller supply", fmt(s.power?.mainV, "V", 2))
         KeyValueRow("Panel", fmt(s.env?.panelF, "°F") + "  " + fmt(s.env?.humidity, "%", 0))
         KeyValueRow("Inside", fmt(s.env?.insideF, "°F"))
         KeyValueRow("Outside", fmt(s.env?.outsideF, "°F"))
@@ -718,7 +718,8 @@ fun LimitsSection(ble: CamperBle, s: CamperState) {
             ) { a, b -> send { ble.setVoltageLimits(true, a, b) } }
 
             Text(
-                "A battery alarm needs the voltage to stay past its limit for 60 seconds. " +
+                "A battery alarm needs the solar charger's battery voltage to stay past its limit for 60 seconds. " +
+                    "No charger reading means no voltage alarm. " +
                     "Keep the critical level below the warning level.",
                 style = MaterialTheme.typography.bodySmall,
             )
