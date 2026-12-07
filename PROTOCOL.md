@@ -1,4 +1,4 @@
-# Camper BLE protocol (firmware 0.7)
+# Camper BLE protocol (firmware 0.8)
 
 All multi-byte values are little-endian. UUIDs are `7e1c<id>-5b3a-4f7e-9c2d-8a1f6b0d4e21`
 (`<id>` is the 4-hex-digit ID below, so the service is `7e1c0001-5b3a-4f7e-9c2d-8a1f6b0d4e21`).
@@ -37,6 +37,7 @@ there. Characteristics, payloads, opcodes and the command key are unchanged.
 | 0014 | Config | read | `setpoint i16` (degF), `warn set u16`, `warn clear u16`, `critical set u16`, `critical clear u16` (mV) |
 | 0015 | Device info | read | `fw major u8`, `fw minor u8`, `uptime u32` (s, refreshed every 10 s), `reset reason u8` |
 | 0016 | Solar (Victron MPPT) | read, notify (5 s) | `status u8` (0 no key, 1 searching, 2 live, 3 key mismatch), `state u8` (Victron operation mode, 0xFF unknown), `error u8`, `battery mV u16` (0xFFFF unknown), `current 0.1 A i16` (0x7FFF unknown), `PV W u16` (0xFFFF unknown), `yield today Wh u32` (0xFFFFFFFF unknown), `age s u16` (0xFFFF never heard) |
+| 0017 | Battery (Victron SmartShunt, firmware 0.8+) | read, notify (5 s) | 20 bytes: `status u8` (as 0016), `SOC u16` (0.1 %, 0xFFFF unknown), `current i32` (mA, positive = charging, 0x7FFFFFFF unknown), `battery mV u16` (0xFFFF unknown), `time to go u16` (minutes, 0xFFFF unknown or not discharging), `consumed u16` (0.1 Ah since the last full charge, 0xFFFF unknown), `alarm reason u16` (see below, 0 = none), `aux type u8` (0 starter voltage, 1 midpoint voltage, 2 temperature, 3 none, 0xFF unknown), `aux i16` (mV for types 0 and 1, 0.1 degF for type 2, 0x7FFF no reading), `age s u16` (0xFFFF never heard). Until the first good reading (status not 2) every value is its unknown sentinel |
 | 0020 | Nonce | read | 8 random bytes. Each read returns a fresh nonce for that connection only; it is good for one write attempt within 30 s |
 | 0021 | Command | write (with response) | see below |
 | 0022 | Command result | read, notify | `sequence u8`, `code u8` (sequence increments per attempt). Since 0.5 a connection only sees the results of its own writes; a read before any write returns `00 ff` |
@@ -45,7 +46,9 @@ there. Characteristics, payloads, opcodes and the command key are unchanged.
 
 **Alarm bits** (`active` and `latched`): bit0 side door, bit1 rear door, bit2 driver window,
 bit3 passenger window, bit4 camera left on (Secured or Sleeping; never latched), bit5 low-V warning, bit6 low-V critical,
-bit7 panel over-temperature, bit8 panel sensor failure.
+bit7 panel over-temperature, bit8 panel sensor failure, bit9 battery state of charge low (warning, firmware 0.9+),
+bit10 battery state of charge critical (firmware 0.9+). Bits 9 and 10 come from the SmartShunt (warning below 40 %,
+critical below 30 %) and are never raised while the shunt is missing or stale.
 
 ## Sending a command
 
@@ -92,7 +95,7 @@ discovers the device automatically.
 
 | Packet | Objects, in order | Home Assistant entities |
 |---|---|---|
-| Security | packet id, voltage, door x2, problem, tamper, window x2 | `voltage` main battery (V), `door_1` side door, `door_2` rear door, `problem` low voltage / over-temp / sensor failure / camera left on, `tamper` latched door or window alarm, `window_1` driver, `window_2` passenger |
+| Security | packet id, voltage, door x2, problem, tamper, window x2 | `voltage` controller supply voltage from its own ADC (V; the low-voltage alarms use the MPPT battery voltage instead, firmware 0.10+), `door_1` side door, `door_2` rear door, `problem` low voltage / over-temp / sensor failure / camera left on, `tamper` latched door or window alarm, `window_1` driver, `window_2` passenger |
 | Environment | packet id, temperature x3, humidity | `temperature_1` panel, `temperature_2` inside, `temperature_3` outside (degC), `humidity` panel (%) |
 
 Doors and windows are `on` when open. A missing probe is reported as -327.68 degC so the
@@ -106,6 +109,25 @@ Setup: in VictronConnect enable *Instant readout via Bluetooth* on the VE.Direct
 encryption key (32 hex characters), and on the controller's USB console run `vkey set <hex>`.
 `vkey` alone prints status; `vkey show` / `vkey clear` manage the stored key. The key is never sent over BLE.
 Home Assistant can read the charger directly with its own Victron BLE integration; no change is needed there.
+
+## Victron SmartShunt (Instant Readout, firmware 0.8+)
+
+The same scan also picks up the SmartShunt's own advertisement (readout type 0x02, battery monitor), which is decrypted
+with the shunt's own key and published on characteristic 0017. Setup: enable *Instant readout via Bluetooth* on the
+SmartShunt in VictronConnect, copy its encryption key, and run `skey set <hex>` on the USB console (`skey`, `skey show`,
+`skey clear` as for `vkey`). The key is never sent over BLE. The MPPT does not relay the shunt's data, so 0016 is unchanged.
+
+**Alarm reason** bits (the shunt's own alarms, as configured in VictronConnect; several can be set): bit0 low voltage,
+bit1 high voltage, bit2 low SOC, bit3 low starter voltage, bit4 high starter voltage, bit5 low temperature,
+bit6 high temperature, bit7 midpoint voltage, bit8 overload, bit9 DC ripple, bit10 low AC out voltage,
+bit11 high AC out voltage, bit12 short circuit, bit13 BMS lockout. These are separate from the controller's alarm bits
+in 0010. The controller raises only its own state-of-charge alarms (bits 9 and 10) from the SOC value, not from this field.
+
+**Example payload**: `02af0266efffff7c33f20238010400026d010300` = live, SOC 68.7 %, -4.250 A (discharging), 13.18 V,
+754 min to go, 31.2 Ah consumed, alarm reason 0x0004 (low SOC), aux type 2, 36.5 degF, 3 s old.
+
+A client should treat a reading as stale when `age` is more than about 60 s, and show "looking for the shunt"
+rather than an alarm.
 
 ## Backup camera relay
 

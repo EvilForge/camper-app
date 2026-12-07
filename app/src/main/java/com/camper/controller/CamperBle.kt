@@ -71,6 +71,8 @@ data class CamperState(
     val info: Protocol.Info? = null,
     val solar: Protocol.Solar? = null,
     val solarOffered: Boolean = true,   // false when the phone's service list has no solar characteristic
+    val battery: Protocol.Battery? = null,
+    val batteryOffered: Boolean = true, // false when the service list has no battery characteristic (firmware < 0.8 or a stale cache)
     val lastUpdateMs: Long = 0L,
     val issue: ConnIssue? = null,       // set while the app waits for the user (join button, forget, permission)
 )
@@ -109,6 +111,7 @@ class CamperBle private constructor(private val ctx: Context) {
         val cfg: BluetoothGattCharacteristic,
         val info: BluetoothGattCharacteristic,
         val solar: BluetoothGattCharacteristic?,   // absent on older firmware
+        val batt: BluetoothGattCharacteristic?,    // absent before firmware 0.8
         val nonce: BluetoothGattCharacteristic,
         val cmd: BluetoothGattCharacteristic,
         val res: BluetoothGattCharacteristic,
@@ -390,7 +393,7 @@ class CamperBle private constructor(private val ctx: Context) {
                 return
             }
             chars = found
-            _state.update { it.copy(solarOffered = found.solar != null) }
+            _state.update { it.copy(solarOffered = found.solar != null, batteryOffered = found.batt != null) }
             sessionJob?.cancel()
             sessionJob = scope.launch { setupSession(g, found) }
         }
@@ -424,6 +427,7 @@ class CamperBle private constructor(private val ctx: Context) {
             ch(Protocol.CONFIG) ?: return null,
             ch(Protocol.INFO) ?: return null,
             ch(Protocol.SOLAR),
+            ch(Protocol.BATTERY),
             ch(Protocol.NONCE) ?: return null,
             ch(Protocol.COMMAND) ?: return null,
             ch(Protocol.RESULT) ?: return null,
@@ -459,6 +463,9 @@ class CamperBle private constructor(private val ctx: Context) {
             }
             Protocol.SOLAR -> Protocol.parseSolar(v)?.let { p ->
                 _state.update { it.copy(solar = p, lastUpdateMs = now) }
+            }
+            Protocol.BATTERY -> Protocol.parseBattery(v)?.let { p ->
+                _state.update { it.copy(battery = p, lastUpdateMs = now) }
             }
             Protocol.RESULT -> if (v.size >= 2) resultWaiter?.complete(v[1].toInt() and 0xFF)
         }
@@ -518,14 +525,14 @@ class CamperBle private constructor(private val ctx: Context) {
                 return
             }
         }
-        for (c in listOfNotNull(ch.sec, ch.env, ch.pow, ch.out, ch.solar, ch.res)) {
+        for (c in listOfNotNull(ch.sec, ch.env, ch.pow, ch.out, ch.solar, ch.batt, ch.res)) {
             if (!enableNotify(g, c)) {
                 Log.w(TAG, "could not enable notifications on ${c.uuid}")
                 onLinkLost(g)
                 return
             }
         }
-        for (c in listOfNotNull(ch.sec, ch.env, ch.pow, ch.out, ch.cfg, ch.info, ch.solar)) {
+        for (c in listOfNotNull(ch.sec, ch.env, ch.pow, ch.out, ch.cfg, ch.info, ch.solar, ch.batt)) {
             val v = readChar(g, c)
             if (v != null) handleValue(c.uuid, v)
         }
