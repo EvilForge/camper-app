@@ -1,4 +1,4 @@
-# Camper BLE protocol (firmware 0.8)
+# Camper BLE protocol (firmware 0.11)
 
 All multi-byte values are little-endian. UUIDs are `7e1c<id>-5b3a-4f7e-9c2d-8a1f6b0d4e21`
 (`<id>` is the 4-hex-digit ID below, so the service is `7e1c0001-5b3a-4f7e-9c2d-8a1f6b0d4e21`).
