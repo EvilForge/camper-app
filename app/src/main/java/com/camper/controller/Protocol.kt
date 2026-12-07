@@ -17,6 +17,7 @@ object Protocol {
     val CONFIG: UUID = uuid(0x0014)
     val INFO: UUID = uuid(0x0015)
     val SOLAR: UUID = uuid(0x0016)
+    val BATTERY: UUID = uuid(0x0017)   // firmware 0.8+
     val NONCE: UUID = uuid(0x0020)
     val COMMAND: UUID = uuid(0x0021)
     val RESULT: UUID = uuid(0x0022)
@@ -66,11 +67,26 @@ object Protocol {
         val status: Int, val state: Int, val error: Int,
         val battV: Double?, val currentA: Double?, val pvW: Int?, val yieldWh: Long?, val ageS: Int?,
     )
+    /**
+     * Victron SmartShunt as heard by the camper (firmware 0.8+). status as [Solar].
+     * currentA is positive while charging. minutesToGo is null when unknown or not discharging.
+     * alarm holds the shunt's own alarm reason bits (see [shuntAlarmNames]); 0 = none.
+     */
+    data class Battery(
+        val status: Int, val socPct: Double?, val currentA: Double?, val battV: Double?,
+        val minutesToGo: Int?, val consumedAh: Double?, val alarm: Int,
+        val aux: Aux, val auxValue: Double?, val ageS: Int?,
+    )
+
+    /** What the shunt's aux input measures, as set in VictronConnect. Values: V for voltages, degF for temperature. */
+    enum class Aux { STARTER_V, MIDPOINT_V, TEMPERATURE_F, NONE }
+
     data class Info(val fwMajor: Int, val fwMinor: Int, val uptimeS: Long, val resetReason: Int)
 
     private fun u8(b: ByteArray, i: Int): Int = b[i].toInt() and 0xFF
     private fun u16(b: ByteArray, i: Int): Int = u8(b, i) or (u8(b, i + 1) shl 8)
     private fun i16(b: ByteArray, i: Int): Int = u16(b, i).toShort().toInt()
+    private fun i32(b: ByteArray, i: Int): Int = u16(b, i) or (u16(b, i + 2) shl 16)
     private fun tenths(raw: Int): Double? = if (raw == 0x7FFF) null else raw / 10.0
 
     fun parseSecurity(b: ByteArray): Security? =
@@ -113,6 +129,51 @@ object Protocol {
             if (age == 0xFFFF) null else age,
         )
     }
+
+    fun parseBattery(b: ByteArray): Battery? {
+        if (b.size < 20) return null
+        val soc = u16(b, 1)
+        val cur = i32(b, 3)
+        val batt = u16(b, 7)
+        val ttg = u16(b, 9)
+        val used = u16(b, 11)
+        val auxRaw = i16(b, 16)
+        val age = u16(b, 18)
+        val aux = when (u8(b, 15)) {
+            0 -> Aux.STARTER_V
+            1 -> Aux.MIDPOINT_V
+            2 -> Aux.TEMPERATURE_F
+            else -> Aux.NONE   // 3 none, 0xFF unknown
+        }
+        val auxValue = when {
+            auxRaw == 0x7FFF || aux == Aux.NONE -> null
+            aux == Aux.TEMPERATURE_F -> auxRaw / 10.0   // 0.1 degF
+            else -> auxRaw / 1000.0                     // mV
+        }
+        return Battery(
+            u8(b, 0),
+            if (soc == 0xFFFF) null else soc / 10.0,
+            if (cur == 0x7FFFFFFF) null else cur / 1000.0,
+            if (batt == 0xFFFF) null else batt / 1000.0,
+            if (ttg == 0xFFFF) null else ttg,
+            if (used == 0xFFFF) null else used / 10.0,
+            u16(b, 13),
+            aux, auxValue,
+            if (age == 0xFFFF) null else age,
+        )
+    }
+
+    // The SmartShunt's own alarm reason bits (Victron Instant Readout), not the controller's alarm bits.
+    private val SHUNT_ALARMS = listOf(
+        "Low voltage", "High voltage", "Low state of charge", "Low starter voltage",
+        "High starter voltage", "Low temperature", "High temperature", "Midpoint voltage",
+        "Overload", "DC ripple", "Low AC output voltage", "High AC output voltage",
+        "Short circuit", "BMS lockout",
+    )
+
+    fun shuntAlarmNames(bits: Int): List<String> =
+        (0 until 16).filter { (bits and (1 shl it)) != 0 }
+            .map { SHUNT_ALARMS.getOrNull(it) ?: "Alarm bit $it" }
 
     /** Text for the ESP32 reset reason (esp_reset_reason_t); the controller sends the raw code. */
     fun resetReasonName(code: Int): String = when (code) {
@@ -193,6 +254,11 @@ object Protocol {
     const val BONDING_MIN_MINOR = 7
 
     fun supportsBonding(i: Info): Boolean = i.fwMajor > 0 || i.fwMinor >= BONDING_MIN_MINOR
+
+    /** First firmware minor version (major 0) with the Battery (SmartShunt) characteristic. */
+    const val BATTERY_MIN_MINOR = 8
+
+    fun supportsBattery(i: Info): Boolean = i.fwMajor > 0 || i.fwMinor >= BATTERY_MIN_MINOR
 
     fun resultText(code: Int): String = when (code) {
         0 -> "Done"

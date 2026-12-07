@@ -1,6 +1,6 @@
 # Camper controller: Android app
 
-An Android app for the camper's ESP32 controller (the `camper-firmware` repo). It shows doors, windows, power, temperatures and the Victron solar charger; controls mode, ventilation, area light and the backup camera; sets the cooling and low-battery limits; and raises notifications for door and window openings, low battery and other problems while you travel.
+An Android app for the camper's ESP32 controller (the `camper-firmware` repo). It shows doors, windows, power, temperatures, the Victron SmartShunt battery monitor and the Victron solar charger; controls mode, ventilation, area light and the backup camera; sets the cooling and low-battery limits; and raises notifications for door and window openings, low battery and other problems while you travel.
 
 It talks to the controller over **Bluetooth Low Energy only**. There is no cloud account, no internet use and no Wi-Fi. Alerts work while the phone is within Bluetooth range of the camper (about 10 m). Away from the camper, only Home Assistant at home can see it.
 
@@ -52,6 +52,7 @@ Newer controllers have a physical **join button** and refuse connections unless 
 | Mode | Occupied, Secured, Sleeping, Traveling. Door and window alarms are armed only in Secured and Traveling. |
 | Doors and windows | Side door, rear door, driver window, passenger window: open or closed. |
 | Power and climate | Battery voltage (red when below a limit), panel temperature and humidity, inside and outside temperature. |
+| Battery (SmartShunt) | Firmware 0.8 or newer. State of charge with a bar, current (charging or discharging, with watts), time to go, the shunt's own alarm reason (in red when set), consumed Ah, the shunt's battery voltage and its aux input (battery temperature, starter or midpoint voltage, depending on how the shunt is set up). Says "Looking for the shunt" when the last reading is more than a minute old, and what to do if the controller has no shunt key. Hidden on older firmware. |
 | Solar charger (Victron) | Charge state, solar watts, charge current, battery voltage and yield today. Shows what to do if the controller has no key yet. |
 | Ventilation | Current fan speed (0 to 10), whether automatic cooling is active, manual speed slider, and the "Cool above" setpoint with minus and plus buttons. |
 | Light | Area light switch and brightness. |
@@ -81,7 +82,7 @@ With **Stay connected and alert me** on, the app runs a foreground service (a sm
 - An alarm happened while you were out of range. These say "While you were away".
 - The Bluetooth link has been lost for over a minute while in Traveling mode.
 
-Each problem notifies once, and again if it clears and returns. The app does not alert about the solar charger.
+Each problem notifies once, and again if it clears and returns. The app does not alert about the solar charger or the SmartShunt; the shunt's alarm reason is shown on the Battery card only.
 
 ### Reliable alerts
 
@@ -109,6 +110,9 @@ Android and Samsung try to stop background apps. For dependable alerts:
 | Icon looks wrong after an update | Uninstall and reinstall; the launcher caches icons. |
 | Solar card: "No Victron key set" | On the controller's USB console: `vkey set <32 hex from VictronConnect>`. |
 | Solar card: "Looking for the charger" | Check Instant readout is on in VictronConnect and the dongle is near the controller. |
+| Battery card: "No SmartShunt key set" | On the controller's USB console: `skey set <32 hex from the SmartShunt in VictronConnect>`. |
+| Battery card: "the key does not match" | The charger's key was probably used. Copy the key from the SmartShunt's own product information. |
+| Battery card: "out of date (no battery entry)" | The phone cached the controller's old service list. Turn Bluetooth off and on, then reconnect. |
 
 ## Privacy and security
 

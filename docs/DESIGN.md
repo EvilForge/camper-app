@@ -52,7 +52,7 @@ Non-goals
 
 ## State model
 
-`CamperState` is an immutable data class: link status, plus nullable parsed values (`security`, `env`, `power`, `outputs`, `config`, `info`, `solar`), `lastUpdateMs`, `solarOffered` (whether the phone's service list has the solar characteristic) and `issue` (a `ConnIssue` while the app waits for the user: `WindowClosed`, `BondLost`, `BondFailed` or `PermissionDenied`; each has the text shown to the user).
+`CamperState` is an immutable data class: link status, plus nullable parsed values (`security`, `env`, `power`, `outputs`, `config`, `info`, `solar`, `battery`), `lastUpdateMs`, `solarOffered` and `batteryOffered` (whether the phone's service list has the solar and battery characteristics) and `issue` (a `ConnIssue` while the app waits for the user: `WindowClosed`, `BondLost`, `BondFailed` or `PermissionDenied`; each has the text shown to the user).
 
 - Values are nullable so the UI can show "No data yet" before the first read.
 - `Link`: `Stopped`, `NoDevice`, `BluetoothOff`, `Searching`, `Connected`, `NeedsJoin` (stopped retrying, waiting for the user to press the controller's button).
@@ -64,7 +64,7 @@ Non-goals
 - The scan runs unfiltered at the radio level and keeps only results that advertise the camper's service UUID or are named "Camper". The chosen device's address is saved.
 - `connectGatt(autoConnect = true)` lets Android reconnect by itself when the camper comes into range. This is why the app survives driving away and back.
 - On connect the app clears Android's cached service list (hidden `refresh()` through reflection, inside try/catch) then discovers services. The firmware cannot signal "services changed", so this keeps phones from missing characteristics added by a firmware update.
-- Characteristics added after the first firmware are **optional** in `buildChars()` (for example solar). Required ones are checked; missing ones set `solarOffered = false` so the UI can explain.
+- Characteristics added after the first firmware are **optional** in `buildChars()` (for example solar and battery). Required ones are checked; missing ones set `solarOffered` or `batteryOffered` to false so the UI can explain. The Battery card (firmware 0.8+) is hidden when the characteristic is missing and Device Info says the firmware is older than 0.8 (`Protocol.supportsBattery`); with 0.8+ firmware a missing characteristic means a stale service cache.
 
 ### Join button and bonding (firmware 0.6 and 0.7)
 - 0.6 accepts a connection only for 30 s after the controller's button press, otherwise it connects and drops the phone within about a second. 0.7 lets a phone bond (LE Secure Connections, Just Works) during that window; bonded phones may then connect at any time.
@@ -77,7 +77,7 @@ Non-goals
 Android allows only one GATT operation at a time. Every read, write and descriptor write goes through `doOp()`, guarded by a `Mutex`, started with a callback that returns whether the operation began, and completed by `suspendCancellableCoroutine` with a timeout. Never call `gatt.readCharacteristic` or similar directly.
 
 ### Session setup
-After discovery: enable notifications (security, environment, power, outputs, solar, result), read everything once, then set the link to Connected. Config does not notify, so it is re-read 600 ms after any successful command.
+After discovery: enable notifications (security, environment, power, outputs, solar, battery, result), read everything once, then set the link to Connected. Config does not notify, so it is re-read 600 ms after any successful command.
 
 ### Sending a command
 `send(body)`: read Nonce, compute `HMAC-SHA256(key, nonce || body)` truncated to 8 bytes, write `body || mac`, wait for a notification on Command Result (sequence, code), map the code to text with `resultText()`. Each attempt uses a fresh nonce. A missing key or a disconnected link returns a clear message instead of trying.
@@ -121,6 +121,7 @@ A stale bond is the main failure to expect: if the controller is wiped (the two-
 - Build: `./gradlew assembleDebug` must succeed.
 - `Protocol.selfTest()` (Settings, Run crypto self-test) proves the app's MAC matches the firmware's.
 - Parser and builder changes: check against the byte layouts in `PROTOCOL.md`. These are pure functions and are good candidates for unit tests under `app/src/test`.
+- Unit tests: `./gradlew testDebugUnitTest` runs `ProtocolTest` (the MAC test vector, and the Battery parser against the example payload in `PROTOCOL.md`, all-sentinel and short payloads).
 - Manual: connect, change each control, watch the controller's console print "BLE command executed", cause each alarm, walk out of range and back, restart Bluetooth, reinstall.
 - Join and bonding (real phone and controller, firmware 0.7): join with the button; force-stop and reopen the app (it must reconnect with no button); reboot the controller; wipe the bonds (hold 5 s, release, hold 1 s) and recover by forgetting Camper on the phone and joining again; try a second phone while the first is connected. Confirm the 0.6 behaviour (no bonding attempt) if you still have that firmware.
 - Alerts need a real phone and the camper, or a bench controller.

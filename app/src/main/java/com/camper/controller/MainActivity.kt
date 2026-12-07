@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -323,6 +324,7 @@ fun StatusScreen(
         KeyValueRow("Outside", fmt(s.env?.outsideF, "°F"))
     }
 
+    BatterySection(s.battery, s.batteryOffered, s.info)
     SolarSection(s.solar, s.solarOffered)
 
     Section("Ventilation") {
@@ -533,6 +535,78 @@ fun SettingsScreen(
 // ----------------------------------------------------------------------
 // Limits editor: cooling setpoint and low-battery thresholds
 // ----------------------------------------------------------------------
+/** "3 d 4 h", "12 h 5 min" or "45 min". */
+private fun durationText(minutes: Int): String = when {
+    minutes >= 24 * 60 -> "${minutes / (24 * 60)} d ${minutes / 60 % 24} h"
+    minutes >= 60 -> "${minutes / 60} h ${minutes % 60} min"
+    else -> "$minutes min"
+}
+
+/** Victron SmartShunt (firmware 0.8+). Status only: the app raises no alerts from the shunt. */
+@Composable
+fun BatterySection(bat: Protocol.Battery?, offered: Boolean, info: Protocol.Info?) {
+    // Firmware older than 0.8 has no shunt support: show nothing rather than a card that can never fill in.
+    if (!offered && (info == null || !Protocol.supportsBattery(info))) return
+    val err = MaterialTheme.colorScheme.error
+    Section("Battery (SmartShunt)") {
+        when {
+            !offered -> Text("The phone's saved service list for the camper is out of date (no battery entry). Turn Bluetooth off and on, or clear the Bluetooth app's cache, then reconnect.")
+            bat == null -> Text("No data yet")
+            bat.status == 0 -> Text("No SmartShunt key set. On the controller's USB console: skey set <32 hex characters from VictronConnect>")
+            bat.status == 1 -> Text("Looking for the shunt. Check that Instant readout is on for the SmartShunt in VictronConnect.")
+            bat.status == 3 -> Text("A Victron battery monitor is nearby but the key does not match. Copy the key from the SmartShunt itself, not from the charger.")
+            else -> {
+                val age = bat.ageS ?: Int.MAX_VALUE
+                if (age > 60) {
+                    Text("Looking for the shunt: no recent reading (last heard ${age / 60} min ago). The values below are old.")
+                }
+                KeyValueRow("State of charge", fmt(bat.socPct, "%"))
+                bat.socPct?.let { pct ->
+                    LinearProgressIndicator(
+                        progress = { (pct / 100.0).toFloat().coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                val amps = bat.currentA
+                val currentText = when {
+                    amps == null -> "—"
+                    else -> {
+                        val dir = when {
+                            amps > 0.05 -> "charging"
+                            amps < -0.05 -> "discharging"
+                            else -> "idle"
+                        }
+                        val watts = bat.battV?.let { String.format(java.util.Locale.getDefault(), ", %.0f W", kotlin.math.abs(amps * it)) } ?: ""
+                        String.format(java.util.Locale.getDefault(), "%.2f A (%s%s)", amps, dir, watts)
+                    }
+                }
+                KeyValueRow("Current", currentText)
+                KeyValueRow(
+                    "Time to go",
+                    when {
+                        bat.minutesToGo != null -> durationText(bat.minutesToGo)
+                        amps != null && amps >= 0 -> "Not discharging"
+                        else -> "—"
+                    },
+                )
+                if (bat.alarm == 0) {
+                    KeyValueRow("Shunt alarm", "None")
+                } else {
+                    KeyValueRow("Shunt alarm", Protocol.shuntAlarmNames(bat.alarm).joinToString(", "), err)
+                }
+                KeyValueRow("Consumed", fmt(bat.consumedAh, "Ah"))
+                KeyValueRow("Battery (shunt)", fmt(bat.battV, "V", 2))
+                when (bat.aux) {
+                    Protocol.Aux.TEMPERATURE_F -> KeyValueRow("Battery temperature", fmt(bat.auxValue, "°F"))
+                    Protocol.Aux.STARTER_V -> KeyValueRow("Starter battery", fmt(bat.auxValue, "V", 2))
+                    Protocol.Aux.MIDPOINT_V -> KeyValueRow("Midpoint", fmt(bat.auxValue, "V", 2))
+                    Protocol.Aux.NONE -> {}
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun SolarSection(sol: Protocol.Solar?, offered: Boolean) {
     Section("Solar charger (Victron)") {
