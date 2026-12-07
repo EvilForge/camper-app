@@ -40,6 +40,7 @@ object Protocol {
         8 to "Panel temperature sensor failed",
         9 to "Battery charge low",
         10 to "Battery charge CRITICAL",
+        11 to "Unexpected power draw while secured",
     )
     val ALARM_MASK: Int = ALARMS.fold(0) { acc, p -> acc or (1 shl p.first) }
 
@@ -63,6 +64,7 @@ object Protocol {
     data class Config(
         val setpointF: Int, val warnSetV: Double, val warnClrV: Double,
         val critSetV: Double, val critClrV: Double,
+        val drawLimitA: Double? = null,   // unexpected-draw limit while Secured; null on firmware older than 0.11
     )
     /** Victron MPPT as heard by the camper. status: 0 no key, 1 searching, 2 live, 3 key does not match. */
     data class Solar(
@@ -113,6 +115,7 @@ object Protocol {
         else Config(
             i16(b, 0), u16(b, 2) / 1000.0, u16(b, 4) / 1000.0,
             u16(b, 6) / 1000.0, u16(b, 8) / 1000.0,
+            if (b.size >= 12) u16(b, 10) / 1000.0 else null,
         )
 
     fun parseSolar(b: ByteArray): Solar? {
@@ -237,6 +240,7 @@ object Protocol {
     fun cmdSetpoint(degF: Int) = byteArrayOf(4, (degF and 0xFF).toByte(), ((degF shr 8) and 0xFF).toByte())
     fun cmdAck() = byteArrayOf(6)
     fun cmdCamera(on: Boolean) = byteArrayOf(7, if (on) 1 else 0)
+    fun cmdDraw(limitMa: Int) = byteArrayOf(8, (limitMa and 0xFF).toByte(), ((limitMa shr 8) and 0xFF).toByte())
 
     /** which: 0 = warning, 1 = critical. Thresholds in millivolts. */
     fun cmdVolts(which: Int, setMv: Int, clearMv: Int) = byteArrayOf(
