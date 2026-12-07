@@ -57,4 +57,19 @@ class ProtocolTest {
         assertEquals(listOf("Low voltage", "Low temperature", "BMS lockout"), Protocol.shuntAlarmNames(0x2021))
         assertEquals(listOf("Alarm bit 15"), Protocol.shuntAlarmNames(0x8000))
     }
+
+    @Test
+    fun configReadsDrawLimitOnlyWhenPresent() {
+        // setpoint 100 F, warn 12.5/12.8 V, critical 12.0/12.4 V
+        val old = Protocol.hexToBytes("6400c4091009e02e7809580b")!!.copyOf(10)
+        assertNull(Protocol.parseConfig(old)!!.drawLimitA)
+        val withDraw = old + byteArrayOf(0xE8.toByte(), 0x03)          // 1000 mA
+        assertEquals(1.0, Protocol.parseConfig(withDraw)!!.drawLimitA!!, 1e-9)
+    }
+
+    @Test
+    fun drawCommandAndAlarmText() {
+        assertEquals(listOf<Byte>(8, 0xE8.toByte(), 0x03), Protocol.cmdDraw(1000).toList())
+        assertEquals(listOf("Unexpected power draw while secured"), Protocol.alarmNames(1 shl 11))
+    }
 }

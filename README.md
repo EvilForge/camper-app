@@ -67,7 +67,7 @@ Controls are disabled when the app is not connected. After a command the app sho
 | Join controller | After pressing the join button on the controller, tap **Connect** (30 s). Connects and, on firmware 0.7+, pairs with the controller. |
 | Camper device (Find camper) | Scan for nearby controllers and choose yours. The app remembers it. |
 | Camper key | Enter and save the 32-character key. Self-test checks the app computes the same authentication code as the controller. |
-| Limits | Cooling setpoint (60 to 160 °F), battery **warning** and **critical** voltages. Each has a trigger level and a higher clear level, adjustable in 0.05 V steps. The trigger cannot go below 10.00 V. |
+| Limits | Cooling setpoint (60 to 160 °F), battery **warning** and **critical** voltages. Each has a trigger level and a higher clear level, adjustable in 0.05 V steps. The trigger cannot go below 10.00 V. With firmware 0.11 or newer, also the **power draw while Secured** limit (default 1.0 A, 0.1 A steps). |
 | Background alerts | Help and a shortcut to the phone's app settings. |
 | Camper firmware | Version, uptime and last reset reason as text (for example "Power on" or "Brownout"). |
 
@@ -77,6 +77,7 @@ With **Stay connected and alert me** on, the app runs a foreground service (a sm
 
 - A door or window opens while the camper is Secured, or open for more than 1 s while Traveling.
 - The battery goes below the warning or critical voltage (read from the solar charger), or (with a SmartShunt) its charge falls below 40 % or 30 %.
+- The battery discharges faster than the draw limit for 5 minutes while Secured (something left on).
 - The panel is too hot or its sensor fails.
 - The backup camera is left on in Secured or Sleeping.
 - An alarm happened while you were out of range. These say "While you were away".

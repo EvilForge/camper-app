@@ -675,6 +675,23 @@ fun VoltageLimit(title: String, setMv0: Int, clrMv0: Int, enabled: Boolean, onAp
 }
 
 @Composable
+fun DrawLimit(limitMa0: Int, enabled: Boolean, onApply: (Int) -> Unit) {
+    var ma by remember(limitMa0) { mutableStateOf(limitMa0) }
+    Text("Power draw while Secured", fontWeight = FontWeight.Bold)
+    StepperRow(
+        "Alarm above", String.format("%.1f A", ma / 1000.0), enabled,
+        { ma = (ma - 100).coerceAtLeast(100) },
+        { ma = (ma + 100).coerceAtMost(10000) },
+    )
+    Text(
+        "Raises an alarm if the battery discharges faster than this for 5 minutes while Secured. " +
+            "Solar charging offsets a load, so only the net current counts.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Button(onClick = { onApply(ma) }, enabled = enabled && ma != limitMa0) { Text("Apply draw limit") }
+}
+
+@Composable
 fun LimitsSection(ble: CamperBle, s: CamperState) {
     val cfg = s.config
     val connected = s.link == Link.Connected
@@ -723,6 +740,11 @@ fun LimitsSection(ble: CamperBle, s: CamperState) {
                     "Keep the critical level below the warning level.",
                 style = MaterialTheme.typography.bodySmall,
             )
+
+            // Firmware 0.11 or newer. Older firmware sends no draw limit, so the control is hidden.
+            cfg.drawLimitA?.let { limitA ->
+                DrawLimit((limitA * 1000).roundToInt(), connected) { ma -> send { ble.setDrawLimit(ma) } }
+            }
         }
         if (message.isNotEmpty()) Text(message, fontWeight = FontWeight.Medium)
     }
