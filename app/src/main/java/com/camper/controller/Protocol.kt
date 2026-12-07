@@ -38,6 +38,8 @@ object Protocol {
         6 to "Battery CRITICAL",
         7 to "Panel over-temperature",
         8 to "Panel temperature sensor failed",
+        9 to "Battery charge low",
+        10 to "Battery charge CRITICAL",
     )
     val ALARM_MASK: Int = ALARMS.fold(0) { acc, p -> acc or (1 shl p.first) }
 

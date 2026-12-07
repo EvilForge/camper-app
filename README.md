@@ -76,7 +76,7 @@ Controls are disabled when the app is not connected. After a command the app sho
 With **Stay connected and alert me** on, the app runs a foreground service (a small status notification shows the state) and posts a high-priority notification when:
 
 - A door or window opens while the camper is Secured, or open for more than 1 s while Traveling.
-- The battery goes below the warning or critical level.
+- The battery goes below the warning or critical voltage, or (with a SmartShunt) its charge falls below 40 % or 30 %.
 - The panel is too hot or its sensor fails.
 - The backup camera is left on in Secured or Sleeping.
 - An alarm happened while you were out of range. These say "While you were away".

@@ -73,7 +73,7 @@ In some agent sandboxes Gradle and the Android SDK cannot be downloaded. If you 
 - The Config characteristic does not notify. The app re-reads it 600 ms after a successful command.
 - Commands are not rejected with a Bluetooth error; the result is read from the Command Result characteristic (sequence, code).
 - The app does not start after a phone reboot. That is the owner's preference.
-- The app does not alert about the Victron solar charger or the SmartShunt (including its alarm reason). Status only; SOC alarms, if added, come from the controller as alarm bits.
+- The app does not alert about the Victron solar charger or the SmartShunt (including its alarm reason). Status only. The SOC alarms (bits 9 and 10) come from the controller as ordinary alarm bits, so they are not an exception.
 - A drop less than 2 s after connecting is treated as "refused" (`QUICK_DROP_MS`). The firmware gives an unbonded phone 1.5 s outside its join window, so these two numbers must stay in that order.
 - Device Info is read before bonding on purpose: it is the one read that works before encryption and it tells the app whether the firmware bonds at all.
 - On Android the Bluetooth settings usually hide the Low Energy Camper bond; a stale bond there is the common reason a phone "does nothing" after the controller was wiped.

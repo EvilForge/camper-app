@@ -46,7 +46,9 @@ there. Characteristics, payloads, opcodes and the command key are unchanged.
 
 **Alarm bits** (`active` and `latched`): bit0 side door, bit1 rear door, bit2 driver window,
 bit3 passenger window, bit4 camera left on (Secured or Sleeping; never latched), bit5 low-V warning, bit6 low-V critical,
-bit7 panel over-temperature, bit8 panel sensor failure.
+bit7 panel over-temperature, bit8 panel sensor failure, bit9 battery state of charge low (warning, firmware 0.9+),
+bit10 battery state of charge critical (firmware 0.9+). Bits 9 and 10 come from the SmartShunt (warning below 40 %,
+critical below 30 %) and are never raised while the shunt is missing or stale.
 
 ## Sending a command
 
@@ -119,7 +121,7 @@ SmartShunt in VictronConnect, copy its encryption key, and run `skey set <hex>` 
 bit1 high voltage, bit2 low SOC, bit3 low starter voltage, bit4 high starter voltage, bit5 low temperature,
 bit6 high temperature, bit7 midpoint voltage, bit8 overload, bit9 DC ripple, bit10 low AC out voltage,
 bit11 high AC out voltage, bit12 short circuit, bit13 BMS lockout. These are separate from the controller's alarm bits
-in 0010; the controller does not raise alarms from the shunt yet.
+in 0010. The controller raises only its own state-of-charge alarms (bits 9 and 10) from the SOC value, not from this field.
 
 **Example payload**: `02af0266efffff7c33f20238010400026d010300` = live, SOC 68.7 %, -4.250 A (discharging), 13.18 V,
 754 min to go, 31.2 Ah consumed, alarm reason 0x0004 (low SOC), aux type 2, 36.5 degF, 3 s old.
